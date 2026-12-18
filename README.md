@@ -482,7 +482,10 @@ The gate guards against mistakes. It is not a sandbox: it only sees the forge CL
 
 ## Tests
 
-    PYTHONPATH=lib python3 -m unittest discover -s tests -v
+    scripts/test
+
+`scripts/test` picks Python the same way as `baton` (`$BATON_PYTHON`, then each `python3` on `PATH`, then
+`python3.11` and later) and passes extra arguments to `unittest discover`.
 
 ## Contributing and licence
 

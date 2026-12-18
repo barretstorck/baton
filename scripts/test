@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the test suite with a Python 3.11 or newer, chosen as bin/baton chooses it (lib/python.sh).
+# Extra arguments go to unittest discover.
+here="$(cd "${0%/*}/.." && pwd)"
+export PYTHONPATH="$here/lib${PYTHONPATH:+:$PYTHONPATH}"
+. "$here/lib/python.sh"
+if py=$(baton_python); then
+  cd "$here" && exec "$py" -m unittest discover -s tests "$@"
+fi
+echo "scripts/test: needs Python 3.11 or newer, and found none on PATH; install one, or set BATON_PYTHON to its path" >&2
+exit 1
