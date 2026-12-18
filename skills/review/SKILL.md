@@ -208,6 +208,7 @@ condition is every task of the plan, including the tasks the refiner added, and 
    again; if it refuses an approval for open tasks, do not approve: return that to the
    orchestrator in your report.
    At tier 1 or higher `baton review post` posts the verdict as a GitHub review by the reviewer App (approve: Approve; changes and replan: Request changes; blocked: Comment), and at tier 2 it then removes a pending review request for the machine user; at tier 0 it stays a comment.
+   `baton review post` also adds the `Verify:` line under the title; do not write one.
    If you cannot post at all, put the body in your final report inside a block fenced with
    ```` ```baton-review <approve|changes|blocked|replan> <full head sha> ````.
 
@@ -220,6 +221,10 @@ and post `approve` (or `changes`) for the new head with `baton review post`, whi
 `verify` result in the marker.
 
 ## The review body
+
+`baton review post` adds a `Verify:` line under the bold title line: the result, the head commit,
+the duration, the 1-minute load at the start and whether the worktree was fresh or reused, taken
+from the recorded `baton verify` run of that commit. The reviewer does not write it.
 
 ```
 Round <n>. Reviewed <the whole change | the commits since <short sha>> at <short sha>.
