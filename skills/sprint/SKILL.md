@@ -237,6 +237,9 @@ recommendations or play-by-play. The details are on the issues.
 - The one exception to "no other prose" is a single short line after the sections for a thing the
   maintainer must act on in the session that is on no issue: a missing agent type that needs a
   restart, a rate limit's reset time.
+- A second exception: one line per denied command after the sections,
+  `Denied (<agent>, issue #<N>): <command>: <reason>`, copied word for word from the return's
+  `Denied:` line.
 - Close the sprint is the exception to the whole format ("Close the sprint", step 6).
 
 ## What to trust

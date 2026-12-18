@@ -47,6 +47,12 @@ class ComposeTest(unittest.TestCase):
             f"<!-- baton:reviewer:review verdict=changes commit={NEW} verify=missing -->"))
         self.assertIn("Fix the off-by-one.", text)
 
+    def test_verify_line_without_reading(self):
+        missing = review.compose("changes", NEW, "x")
+        self.assertIn(f"\nVerify: missing, commit {NEW}: no recorded baton verify run\n", missing)
+        none = review.compose("approve", NEW, "x", "none")
+        self.assertIn("\nVerify: none: no verify command is set\n", none)
+
     def test_bad_input_is_refused(self):
         for args in (("maybe", NEW, "x"), ("approve", "abc1234", "x"), ("approve", NEW, "  ")):
             with self.subTest(args=args), self.assertRaises(review.ReviewError):
@@ -584,10 +590,10 @@ class PostVerifyTest(unittest.TestCase):
         self.verify = verify
         self.home = tempfile.mkdtemp()
 
-    def record(self, result, commit=NEW):
+    def record(self, result, commit=NEW, load=None, worktree_state=None):
         folder = self.verify.logs_dir(OWNER, "repo", 9, self.home)
         self.verify.write_result(folder, commit, result, 0 if result == "green" else 1, 3,
-                                 "20260101T000000Z")
+                                 "20260101T000000Z", load, worktree_state)
 
     def post(self, verdict, runner, config_=None):
         body = "Round 1." if verdict == "approve" else TASKS
@@ -611,6 +617,21 @@ class PostVerifyTest(unittest.TestCase):
         runner = capturing()
         self.post("approve", runner)
         self.assertIn(" verify=green -->", runner.posted[0])
+
+    def test_review_has_verify_line(self):
+        self.record("green", load=1.5, worktree_state="fresh")
+        runner = capturing()
+        self.post("changes", runner)
+        text = runner.posted[0]
+        for part in (f"Verify: green, commit {NEW}", "3 s", "load 1.50 at start",
+                     "fresh worktree"):
+            self.assertIn(part, text)
+
+    def test_verify_line_for_old_result_file(self):
+        self.record("green")
+        runner = capturing()
+        self.post("changes", runner)
+        self.assertIn("load unknown, worktree unknown", runner.posted[0])
 
     def test_result_for_another_commit_does_not_count(self):
         self.record("green", commit=OLD)

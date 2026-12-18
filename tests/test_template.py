@@ -5,6 +5,9 @@ from baton import config, frontmatter, sprint, triage
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+DENIED_LINE = ("A denied command is reported, and that line of work stops. "
+               "Never get the same result another way.")
+
 
 def sprint_text():
     """The sprint skill followed by its references/sprint-*.md files."""
@@ -451,6 +454,16 @@ class TemplateTest(unittest.TestCase):
             self.assertIn("remove only", text.lower(), path)
         self.assertNotIn("/tmp/", flat("skills/review/SKILL.md"))
 
+    def test_habits_hold_the_denied_command_rule(self):
+        text = " ".join((ROOT / "references/habits.md").read_text().split())
+        self.assertIn(DENIED_LINE, text)
+        self.assertIn("Denied: none |", text)
+
+    def test_every_agent_holds_the_denied_command_rule(self):
+        for path in sorted((ROOT / "agents").glob("*.md")):
+            text = " ".join(path.read_text().split())
+            self.assertIn(DENIED_LINE, text, path.name)
+
     def test_docs_say_where_scratch_files_go(self):
         doc = " ".join((ROOT / "docs/scratch-files.md").read_text().split())
         for needle in ("`.baton-scratch/`", "baton-triager-<N>", "scratchpad"):
@@ -687,3 +700,15 @@ class TemplateTest(unittest.TestCase):
             self.assertIn("`repair`", text, path)
             self.assertIn("broken-default-branch", text, path)
         self.assertIn("priority 1", (ROOT / "skills/triage/SKILL.md").read_text())
+
+    def test_return_forms_have_a_place_for_denied_commands(self):
+        def flat(path):
+            return " ".join((ROOT / path).read_text().split())
+        for path in ("skills/develop/SKILL.md", "references/develop-cases.md",
+                     "skills/research/SKILL.md", "skills/review/SKILL.md"):
+            self.assertIn("Denied: none |", flat(path), path)
+        for path in ("skills/refine/SKILL.md", "skills/triage/SKILL.md",
+                     "agents/baton-triager.md"):
+            self.assertIn("denied command", flat(path), path)
+        for path in ("references/sprint-returns.md", "skills/sprint/SKILL.md"):
+            self.assertIn("Denied", flat(path), path)

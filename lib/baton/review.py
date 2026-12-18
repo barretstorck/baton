@@ -44,7 +44,21 @@ class ReviewError(Exception):
     pass
 
 
-def compose(verdict, commit, body, verify="missing"):
+def verify_line(commit, verify, reading=None):
+    """The `Verify:` line of a review, from the recorded baton verify run."""
+    if not reading:
+        if verify == "none":
+            return "Verify: none: no verify command is set"
+        return f"Verify: missing, commit {commit}: no recorded baton verify run"
+    load = reading.get("load")
+    load = "load unknown" if load is None else f"load {load:.2f} at start"
+    state = reading.get("worktree_state")
+    state = "worktree unknown" if not state else f"{state} worktree"
+    return (f"Verify: {reading.get('result', verify)}, commit {commit}, "
+            f"{reading.get('seconds')} s, {load}, {state}")
+
+
+def compose(verdict, commit, body, verify="missing", reading=None):
     if verify not in VERIFY_STATES:
         raise ReviewError(f"unknown verify state {verify!r}")
     if verdict not in VERDICTS:
@@ -55,7 +69,8 @@ def compose(verdict, commit, body, verify="missing"):
         raise ReviewError("the review body is empty")
     title = VERDICTS[verdict]["title"]
     return (f"{gate.MARKER}reviewer:review verdict={verdict} commit={commit} verify={verify} -->\n"
-            f"**Baton reviewer: review ({title}, commit {commit[:7]})**\n\n{body.strip()}\n")
+            f"**Baton reviewer: review ({title}, commit {commit[:7]})**\n"
+            f"{verify_line(commit, verify, reading)}\n\n{body.strip()}\n")
 
 
 def _cause(body):
@@ -373,12 +388,13 @@ def post(cfg, runner, number, verdict, commit, body, terms, owner, repo=None, ho
     leave tasks open, or if a request for changes has no task list for its round.
     """
     verify = "none"
+    found = None
     if cfg.data["verify"]["command"]:
         if repo is None:
             repo = forge.for_repo(runner=runner).repo_view("name")["name"]
         found = verifylog.latest_result(owner, repo, number, commit, home)
         verify = found["result"] if found else "missing"
-    text = compose(verdict, commit, body, verify)
+    text = compose(verdict, commit, body, verify, found)
     pr = forge.for_repo(runner=runner).pr_view(
         number, "headRefOid,comments,closingIssuesReferences,reviewRequests")
     pr["comments"] = pr_comments(runner, number, pr.get("comments"))
