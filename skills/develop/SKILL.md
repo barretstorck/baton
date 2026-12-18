@@ -18,7 +18,7 @@ A spike (`Do spike issue <N>.`) goes to the `baton-researcher` agent, not here.
 
 Commands for every step are in `${CLAUDE_PLUGIN_ROOT}/references/commands.md`. Read
 `${CLAUDE_PLUGIN_ROOT}/references/habits.md` before anything else and keep to it: read through
-filters, send long output to a file, chain related commands, wait for a long run once.
+filters, send long output to a file, chain related commands, wait for a long run once. Baton has no one-command-per-call rule: the permission system decides what may run (see `references/habits.md`).
 
 ## What to trust
 

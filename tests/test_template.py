@@ -406,6 +406,23 @@ class TemplateTest(unittest.TestCase):
         self.assertIn("Spike for:", tmpl)
         self.assertIn("Origin: outside", tmpl)
 
+    def test_developer_texts_keep_chaining_habit(self):
+        def flat(text):
+            return " ".join(text.split())
+        texts = {
+            "agents/baton-developer.md": flat((ROOT / "agents/baton-developer.md").read_text()),
+            "references/habits.md": flat((ROOT / "references/habits.md").read_text()),
+            "develop_text()": flat(develop_text()),
+        }
+        for path, text in texts.items():
+            for phrase in ("one command per", "one command at a time", "do not chain",
+                           "don't chain", "never chain"):
+                self.assertNotIn(phrase, text.lower(), path)
+        for path in ("references/habits.md", "skills/develop/SKILL.md"):
+            text = flat((ROOT / path).read_text())
+            self.assertIn("Baton has no one-command-per-call rule", text, path)
+            self.assertIn("permission", text, path)
+
     def test_agents_keep_scratch_in_their_own_folder(self):
         def flat(path):
             return " ".join((ROOT / path).read_text().split())
