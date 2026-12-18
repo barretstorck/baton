@@ -13,6 +13,8 @@ _KEYWORD = r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+"
 FOREIGN_CLOSING = re.compile(
     _KEYWORD + r"(?:[\w.-]+/[\w.-]+[#!]\d+|!\d+|https?://\S+?/(?:issues|pulls)/\d+)", re.I)
 
+MAX_PAGES = 1000
+
 
 class ForgejoError(run.RunError):
     pass
@@ -111,12 +113,17 @@ class Forgejo:
         items = []
         page = 1
         while True:
+            if page > MAX_PAGES:
+                raise ForgejoError(f"{path}: more than {MAX_PAGES} pages; giving up")
             query = {**(params or {}), "limit": 50, "page": page}
             batch = self._request("GET", path, params=query) or []
-            items.extend(batch)
+            seen = {i.get("id") for i in items if isinstance(i, dict)}
+            seen.discard(None)
+            fresh = [i for i in batch if not (isinstance(i, dict) and i.get("id") in seen)]
+            items.extend(fresh)
             if limit is not None and len(items) >= limit:
                 return items[:limit]
-            if len(batch) < 50:
+            if len(batch) != 50 or (batch and not fresh):
                 return items
             page += 1
 
