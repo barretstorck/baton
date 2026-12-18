@@ -931,7 +931,7 @@ def cmd_push(opts):
 
 def _detect_forge(cfg):
     url = run.run(["git", "remote", "get-url", "origin"]).strip()
-    return forge.resolve(url, cfg)
+    return dict(forge.resolve(url, cfg), origin=url)
 
 
 def _forge_kind(cfg):
@@ -959,7 +959,7 @@ def cmd_doctor(opts):
         return 0 if ok else 1
     if found is not None and found["kind"] == "gitlab":
         try:
-            forge.check_url(found["url"], forge._origin(None))
+            forge.check_url(found["url"], found["origin"])
         except forge.ForgejoError as e:
             print(f"forge: FAIL: {e}")
             return 1
