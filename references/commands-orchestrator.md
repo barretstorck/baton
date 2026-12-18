@@ -9,8 +9,7 @@ Read by the sprint orchestrator (the sprint, sprint-plan, open-questions and ini
 | Check the identity setup | `baton doctor` (tier, and each App's login, token and repository access) |
 | Every open issue waiting on the maintainer | `baton open-questions` (JSON list sorted most pressing first: `number`, `title`, `kind`, `question_url`, `tier`, `repair`, `blocks`, `age_days`; `[]` when nothing) |
 | Spikes first, capped | `baton sprint-order <N>...` (JSON: `order` with spikes first, `spikes`, `left_out` for spikes over `spike.max_per_sprint`, `cap`; exit 64 on a number that is not an open issue) |
-| Reconnect to the orchestrator (parent session) | `baton orchestrator-agent [--dir <projects dir>]`: prints the agent ID of this session's `baton:baton-orchestrator` subagent, exit 1 for none |
-| Compaction reminder | `baton compact-reminder`: a SessionStart hook, not run by hand; after any compaction it reminds the sprint orchestrator to run `baton sprint-status` before acting (the hook cannot tell which agent compacted, so the text is conditional) |
+| Compaction reminder | `baton compact-reminder`: a SessionStart hook, not run by hand; after any compaction it reminds the session running the sprint to run `baton sprint-status` before acting (the hook cannot tell whether the session runs a sprint, so the text is conditional) |
 | Sprint metrics | `baton sprint-metrics <milestone> [--since <UTC ISO time>] [--dir <projects dir>]`: seven `key: value` lines for the retro's `## Metrics` section |
 | Search for a duplicate follow-up | `baton issue list --state all --search "<key words>"` (searches open and closed issues; needs no owner) |
 | Sprint capacity | `baton sprint-capacity <days> [--retros <n>]`: reads the last retros' `## Metrics` and proposes somewhat less (a 0.8 buffer) than their average issues and plan tasks for `<days>`, as JSON |

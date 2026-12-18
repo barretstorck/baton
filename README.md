@@ -1,6 +1,6 @@
 # Baton
 
-A Claude Code plugin that runs software sprints on a forge repository: an orchestrator agent
+A Claude Code plugin that runs software sprints on a forge repository: the sprint session
 dispatches developer agents in parallel, has a reviewer agent review each pull request, merges
 the approved ones, and writes a retrospective. The forge holds all state, so any session can resume a sprint.
 
@@ -215,7 +215,7 @@ Baton enforces it:
 - The developer runs the hand check on the pushed head, returns `BLOCKED` when it cannot run it,
   and restores the machine before reporting.
 - The reviewer never sets aside a hand-check criterion and asks for a repeat on the reviewed head.
-- Neither the orchestrator nor the parent session runs a hand check. One outside a plan or review
+- The sprint session does not run a hand check itself. One outside a plan or review
   task goes to a `baton-developer` subagent dispatched with `Hand-check pull request <P> (issue <N>).`;
   it writes the results where the tasks' `Result:` lines name and returns a short `CHECKED` summary.
   `baton usage` counts those subagents under the `hand-check` role.
@@ -267,7 +267,7 @@ a `Prototype:` link to the commit.
 | `/baton:triage <issue>` | Classify one new issue: spam, duplicate, support, unclear or a real bug, feature, maintenance or spike item; used by the `baton-triager` subagent |
 | `/baton:refine <issue>` | Bring an issue up to the definition of ready, including its plan |
 | `/baton:sprint-plan` | Plan a sprint with the maintainer and create its milestone |
-| `/baton:sprint` | Work a sprint: dispatches the orchestrator agent in the background, which reports progress in the session, dispatches developers and reviewers, merges and writes the retrospective |
+| `/baton:sprint` | Work a sprint: the session works it itself, dispatching developers and reviewers, merging and writing the retrospective |
 | `/baton:develop` | Do one task: a plan task or a review task (used by the `baton-developer` subagent) |
 | `/baton:research <issue>` | Do one spike and post its findings (used by the `baton-researcher` subagent) |
 | `/baton:review <pr>` | Review one pull request and post a verdict (used by the `baton-reviewer` subagent) |
@@ -355,7 +355,6 @@ Skills, agents and references call only `baton` subcommands to read from and wri
 | `baton plan set <issue> <file \| ->` | Write the `## Developer Plan` section into the issue body (the refiner); `plan commit`, `link` and `pin` are deprecated no-ops |
 | `baton plan migrate <issue>` | Convert an older plan into `## Developer Plan` |
 | `baton usage [--repo <owner/repo>] [--since <time>] [--json]` | Quota use per issue and role, from local transcripts; `Output>=` and `output_lower_bound` are lower bounds (transcripts record streaming-time output tokens) |
-| `baton orchestrator-agent [--dir <projects dir>]` | The agent ID of the `baton:baton-orchestrator` subagent of the current Claude Code session (from `CLAUDE_CODE_SESSION_ID` and the local transcripts); exit 1 for none |
 | `baton hook` | The PreToolUse hook Claude Code runs on every tool call: the publish gate for Bash and MCP calls and the spike token limit (`baton budget`), in one process; not run by hand |
 | `baton budget` | Checked through `baton hook`, not run by hand; keeps a per-agent offset file in the temp directory so each call reads only the new transcript lines: blocks a researcher's tools once the `Timebox:` token limit in its prompt is spent, except `baton comment`; the limit rests on input and cache tokens, as output is undercounted |
 | `baton compact-reminder` | A SessionStart hook, not run by hand: after any compaction it reminds the sprint orchestrator to run `baton sprint-status` before acting (the hook cannot tell which agent compacted, so the text is conditional) |

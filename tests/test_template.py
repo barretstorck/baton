@@ -135,8 +135,6 @@ class TemplateTest(unittest.TestCase):
         text = " ".join(sprint_text().split())
         self.assertIn("Hand-check pull request <P> (issue <N>).", text)
         self.assertIn("CHECKED <sha>", text)
-        parent = " ".join((ROOT / "references" / "sprint-parent.md").read_text().split())
-        self.assertIn("never runs a hand check", parent)
 
     def test_develop_skill_reports_merge_first(self):
         text = " ".join(develop_text().split())
@@ -177,10 +175,12 @@ class TemplateTest(unittest.TestCase):
                      "skills/open-questions/SKILL.md", "agents/baton-developer.md",
                      "agents/baton-reviewer.md",
                      "agents/baton-refiner.md", "agents/baton-researcher.md",
-                     "agents/baton-triager.md", "agents/baton-orchestrator.md",
+                     "agents/baton-triager.md",
                      "skills/research/SKILL.md", "skills/triage/SKILL.md",
                      "bin/baton"):
             self.assertTrue((ROOT / path).is_file(), path)
+        for path in ("agents/baton-orchestrator.md", "references/sprint-parent.md"):
+            self.assertFalse((ROOT / path).exists(), path)
 
     def test_agents_run_at_medium_effort(self):
         for name in ("baton-developer", "baton-reviewer", "baton-refiner",
@@ -188,18 +188,10 @@ class TemplateTest(unittest.TestCase):
             meta, _ = frontmatter.split((ROOT / "agents" / f"{name}.md").read_text())
             self.assertIn("\neffort: medium\n", f"\n{meta}\n", name)
 
-    def test_orchestrator_agent_sets_compact_window(self):
-        meta, body = frontmatter.split((ROOT / "agents" / "baton-orchestrator.md").read_text())
-        lines = meta.splitlines()
-        self.assertIn("name: baton-orchestrator", lines)
-        self.assertIn("autoCompactWindow: 250000", lines)
-        self.assertIn("  - baton:sprint", lines)
-        self.assertIn("tools: Agent, SendMessage, Skill, Bash, Read, Grep, Glob, Write", lines)
-        for key in ("isolation:", "model:", "effort:"):
-            self.assertFalse(any(l.startswith(key) for l in lines), key)
-        for phrase in ("baton sprint-status", "compaction", "Talking to the maintainer",
-                       'to: "main"', "The coordinator sent a message"):
-            self.assertIn(phrase, body)
+    def test_agents_set_no_compact_window(self):
+        for path in sorted((ROOT / "agents").glob("*.md")):
+            meta, _ = frontmatter.split(path.read_text())
+            self.assertFalse(any(l.startswith("autoCompactWindow") for l in meta.splitlines()), path.name)
 
     def test_researcher_agent_and_skill(self):
         meta, _ = frontmatter.split((ROOT / "agents" / "baton-researcher.md").read_text())
@@ -477,24 +469,13 @@ class TemplateTest(unittest.TestCase):
         agent = " ".join((ROOT / "agents/baton-refiner.md").read_text().split())
         self.assertTrue("each spike you created and its status" in agent)
 
-    def test_sprint_skill_reconnects_orchestrator(self):
-        text = " ".join((ROOT / "references/sprint-parent.md").read_text().split())
-        for needle in ("baton orchestrator-agent", "SendMessage", "partial"):
+    def test_sprint_skill_runs_passes_in_session(self):
+        text = " ".join(sprint_text().split())
+        for needle in ("baton-orchestrator", "SendMessage", "SubagentHandback",
+                       "sprint-parent", "MAINTAINER:", "Who runs the sprint"):
+            self.assertNotIn(needle, text)
+        for needle in ("has not returned", "task-notification", "baton:sprint-plan", "/baton:init"):
             self.assertIn(needle, text)
-        self.assertNotIn("#248", text)
-
-    def test_orchestrator_waits_for_returns(self):
-        # Issue #326: the orchestrator handed back right after dispatching developers.
-        agent = " ".join((ROOT / "agents/baton-orchestrator.md").read_text().split())
-        self.assertIn("without calling `SubagentHandback`", agent)
-        self.assertIn("has not returned", agent)
-        skill = " ".join((ROOT / "skills/sprint/SKILL.md").read_text().split())
-        self.assertIn("without calling `SubagentHandback`", skill)
-        self.assertIn("has not returned", skill)
-        parent = " ".join((ROOT / "references/sprint-parent.md").read_text().split())
-        for needle in ("hand-back", "task-notification",
-                       "MAINTAINER: an agent you dispatched returned; run baton sprint-status first."):
-            self.assertIn(needle, parent)
 
     def test_sprint_skill_names_orchestrator_role_variable(self):
         text = sprint_text()
@@ -504,21 +485,6 @@ class TemplateTest(unittest.TestCase):
         # The skill wraps lines, so compare with whitespace collapsed.
         text = " ".join(sprint_text().split())
         self.assertIn("baton pr ready <PR> --undo", text)
-
-    def test_sprint_skill_dispatches_orchestrator(self):
-        text = " ".join(sprint_text().split())
-        self.assertIn("## Who runs the sprint", text)
-        self.assertIn("baton:baton-orchestrator", text)
-        self.assertIn("Run the sprint.", text)
-        self.assertIn("autoCompactWindow", text)
-        for needle in (
-            "SendMessage",
-            'to: "main"',
-            "The coordinator sent a message",
-            "run_in_background",
-        ):
-            self.assertIn(needle, text)
-        self.assertNotIn("suggest starting a fresh session", text)
 
     def test_sprint_skill_files_follow_ups_by_severity(self):
         text = " ".join(sprint_text().split())
@@ -646,13 +612,16 @@ class TemplateTest(unittest.TestCase):
                 if "gh issue view" in line:
                     self.assertIn("baton issue read", line, name)
 
-    def test_scheduling_doc_names_orchestrator_subagent(self):
+    def test_scheduling_doc_runs_sprint_in_session(self):
         text = (ROOT / "docs" / "scheduling.md").read_text()
-        for phrase in ("baton-orchestrator", "CLAUDE_CODE_FORK_SUBAGENT",
+        self.assertNotIn("baton-orchestrator", text)
+        for phrase in ("CLAUDE_CODE_FORK_SUBAGENT",
                        "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0"):
             self.assertIn(phrase, text)
-        self.assertIn("in the background", text)
-        self.assertNotIn("in the foreground", text)
+        readme = (ROOT / "README.md").read_text()
+        for phrase in ("baton-orchestrator", "orchestrator agent",
+                       "parent session"):
+            self.assertNotIn(phrase, readme)
 
     def test_sprint_skill_verifies_merge_first(self):
         text = " ".join(sprint_text().split())

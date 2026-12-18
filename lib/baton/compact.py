@@ -1,8 +1,7 @@
 import json
 
-REMINDER = ("A compaction just happened. If you are the Baton sprint orchestrator "
-            "(the baton-orchestrator agent), run `baton sprint-status` before acting. "
-            "Otherwise ignore this.")
+REMINDER = ("A compaction just happened. If this session is running a Baton sprint, "
+            "run `baton sprint-status` before acting. Otherwise ignore this.")
 
 
 def main(stdin_text):
