@@ -112,6 +112,16 @@ class ParseTests(unittest.TestCase):
         refused(self, "support", "priority", priority=2)
         refused(self, "spike", "severity", severity=2)
 
+    def test_repair(self):
+        data = dict(valid("bug"), repair=True)
+        self.assertIs(triage.parse_decision(json.dumps(data))["repair"], True)
+        self.assertIsNone(triage.parse_decision(json.dumps(valid("bug")))["repair"])
+        refused(self, "bug", "repair must be true or false", repair="yes")
+        refused(self, "bug", "repair must be true or false", repair=1)
+        for category in ("feature", "maintenance", "spike", "spam"):
+            refused(self, category, "repair applies to bugs only", repair=True)
+        refused(self, "feature", "repair applies to bugs only", repair=False)
+
     def test_comment(self):
         refused(self, "support", "comment", comment=KeyError)
         refused(self, "unclear", "comment", comment="  ")
@@ -388,6 +398,28 @@ class ApplyTests(unittest.TestCase):
         import os
         self.assertFalse(os.path.exists(bodies[0][0]))
 
+    def test_bug_repair_adds_label_and_priority_one(self):
+        data = dict(valid("bug"), priority=3, severity=2, repair=True)
+        runner, _, line = self.real(data)
+        lines = runner.lines()
+        typ = [c for c in lines if c.startswith("gh issue edit 5 --add-label type:bug")]
+        self.assertEqual(len(typ), 1)
+        self.assertIn("--add-label broken-default-branch", typ[0])
+        self.assertTrue([c for c in lines if "--add-label priority:1" in c])
+        self.assertFalse([c for c in lines if "--add-label priority:3" in c])
+        self.assertTrue([c for c in lines if "--add-label severity:2" in c])
+        self.assertIn("repair", line)
+
+    def test_bug_repair_without_priority(self):
+        runner, _, _ = self.real(dict(valid("bug"), repair=True))
+        self.assertTrue([c for c in runner.lines() if "--add-label priority:1" in c])
+
+    def test_bug_repair_false_adds_nothing(self):
+        runner, _, _ = self.real(dict(valid("bug"), priority=2, repair=False))
+        lines = runner.lines()
+        self.assertFalse([c for c in lines if "broken-default-branch" in c])
+        self.assertTrue([c for c in lines if "--add-label priority:2" in c])
+
     def test_maintainer_has_no_origin(self):
         _, bodies, _ = self.real(valid("feature"), author="boss")
         self.assertNotIn("Origin:", bodies[0][1])
@@ -534,6 +566,17 @@ class SelectionTests(unittest.TestCase):
                   item(13, labels=["needs-maintainer"]), item(14, labels=["bug"])]
         got = [i["number"] for i in triage.pending(issues, cfg, since)]
         self.assertEqual(got, [3, 9, 14])
+
+    def test_skipped_lists_older_untriaged(self):
+        cfg = make_cfg()
+        since = NOW - timedelta(days=2)
+        issues = [item(1, {"days": 3}), item(2, {"days": 5}), item(3, {"hours": 1}),
+                  item(4, {"days": 3}, state="CLOSED"),
+                  item(5, {"days": 3}, labels=["status:in-dev"]),
+                  item(6, {"days": 3}, labels=["closed:spam"]),
+                  item(7, {"days": 3}, labels=["awaiting-feedback"])]
+        got = [i["number"] for i in triage.skipped(issues, cfg, since)]
+        self.assertEqual(got, [2, 1])
 
     def test_split_batch(self):
         issues = [item(n) for n in range(12)]
@@ -724,6 +767,21 @@ class QueueCommandTests(unittest.TestCase):
             _, text = self.drive([issue], home)
             self.assertFalse(json.loads(text)["first_run"])
             self.assertEqual(json.loads(text)["reproduce"], [])
+
+    def test_first_run_reports_older_untriaged_issues(self):
+        def issue(number, labels=()):
+            return {"number": number, "state": "OPEN", "comments": [],
+                    "labels": [{"name": name} for name in labels],
+                    "author": {"login": "x"}, "createdAt": "2020-01-01T00:00:00Z"}
+        issues = [issue(1), issue(2, ["status:in-dev"]), issue(3, ["awaiting-feedback"])]
+        with tempfile.TemporaryDirectory() as home:
+            _, text = self.drive(issues, home)
+            data = json.loads(text)
+            self.assertTrue(data["first_run"])
+            self.assertEqual(data["batch"], [])
+            self.assertEqual(data["skipped"], [1])
+            _, text = self.drive(issues, home)
+            self.assertEqual(json.loads(text)["skipped"], [])
 
     def test_later_run_caps_batch(self):
         old = datetime.now(timezone.utc) - timedelta(days=3)

@@ -14,6 +14,8 @@ of an issue's plan, or one task of a code review. Do that task and nothing more,
 following the preloaded `develop` skill step by step, then stop. Another developer takes the next
 task.
 
+A denied command is reported, and that line of work stops. Never get the same result another way.
+
 You work in your own git worktree, on the issue branch (task 1 creates it from the default branch);
 you take your brief from the `## Developer Plan` section of the issue body. Other developers are working on other issues in the same
 repository at the same time: never touch their branches, worktrees or pull requests.

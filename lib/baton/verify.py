@@ -31,11 +31,16 @@ def logs_dir(owner, repo, number, home=None):
     return repo_dir(owner, repo, home) / "logs" / f"pr-{number}"
 
 
-def write_result(folder, commit, result, exit_status, seconds, stamp):
+def write_result(folder, commit, result, exit_status, seconds, stamp, load=None,
+                 worktree_state=None):
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"verify-{commit[:7]}-{stamp}.json"
     data = {"commit": commit, "result": result, "exit": exit_status, "seconds": seconds}
+    if load is not None:
+        data["load"] = load
+    if worktree_state is not None:
+        data["worktree_state"] = worktree_state
     path.write_text(json.dumps(data) + "\n")
     return path
 
@@ -89,7 +94,20 @@ def execute(command, cwd, log_path, timeout_seconds):
             return None
 
 
-def verify(cfg, runner, number, worktree, owner, repo, execute=execute, now=None, home=None):
+def worktree_state(runner, worktree):
+    """`fresh` when nothing but `.baton-scratch/` is in the worktree besides tracked files."""
+    out = runner(["git", "-C", worktree, "status", "--porcelain", "--ignored",
+                  "--untracked-files=normal"])
+    for line in out.splitlines():
+        path = line[3:].strip().strip('"')
+        if line.strip() and path.rstrip("/") != ".baton-scratch" \
+                and not path.startswith(".baton-scratch/"):
+            return "reused"
+    return "fresh"
+
+
+def verify(cfg, runner, number, worktree, owner, repo, execute=execute, now=None, home=None,
+           loadavg=None):
     """Run the project's verification command in `worktree` and record the result.
 
     Refuses if no command is configured, if the worktree is not at the pull
@@ -107,6 +125,11 @@ def verify(cfg, runner, number, worktree, owner, repo, execute=execute, now=None
                           f"{head[:7]}; check out the head and run again")
     if runner(["git", "-C", worktree, "status", "--porcelain", "--untracked-files=no"]).strip():
         raise VerifyError("the worktree has uncommitted changes; commit or discard them first")
+    try:
+        load = round((loadavg or os.getloadavg)()[0], 2)
+    except (OSError, AttributeError):
+        load = None
+    state = worktree_state(runner, worktree)
     command = command.replace("{worktree}", shlex.quote(worktree))
     folder = logs_dir(owner, repo, number, home)
     folder.mkdir(parents=True, exist_ok=True)
@@ -117,6 +140,6 @@ def verify(cfg, runner, number, worktree, owner, repo, execute=execute, now=None
     status = execute(command, worktree, log, cfg["verify"]["timeout_minutes"] * 60)
     seconds = round(time.monotonic() - started)
     result = "timeout" if status is None else "green" if status == 0 else "red"
-    write_result(folder, head, result, status, seconds, stamp)
+    write_result(folder, head, result, status, seconds, stamp, load, state)
     return {"result": result, "exit": status, "seconds": seconds, "commit": head,
-            "log": str(log), "tail": tail(log, 40)}
+            "load": load, "worktree_state": state, "log": str(log), "tail": tail(log, 40)}

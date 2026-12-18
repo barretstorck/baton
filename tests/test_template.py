@@ -5,6 +5,9 @@ from baton import config, frontmatter, sprint, triage
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+DENIED_LINE = ("A denied command is reported, and that line of work stops. "
+               "Never get the same result another way.")
+
 
 def sprint_text():
     """The sprint skill followed by its references/sprint-*.md files."""
@@ -66,6 +69,18 @@ class TemplateTest(unittest.TestCase):
         refine = " ".join((ROOT / "skills" / "refine" / "SKILL.md").read_text().split())
         self.assertIn("- Result:", refine)
         self.assertIn("changes no code", refine)
+
+    def test_refine_skill_keeps_every_commit_green(self):
+        refine = " ".join((ROOT / "skills" / "refine" / "SKILL.md").read_text().split())
+        self.assertIn("preparatory task comes first", refine)
+        self.assertIn("only the tasks before it", refine)
+
+    def test_develop_replans_when_check_needs_later_task(self):
+        cases = " ".join((ROOT / "references" / "develop-cases.md").read_text().split())
+        self.assertIn("later task", cases)
+        self.assertIn("leaves the branch red", cases)
+        develop = " ".join((ROOT / "skills" / "develop" / "SKILL.md").read_text().split())
+        self.assertIn("later task", develop)
 
     def test_plan_has_facts_line_for_documentation_tasks(self):
         text = (ROOT / "templates" / "plan.md").read_text()
@@ -321,11 +336,11 @@ class TemplateTest(unittest.TestCase):
         text = (ROOT / "skills/triage/SKILL.md").read_text()
         for needed in ("## Scheduled runs", "baton lock acquire",
                        "baton triage queue", "baton notify",
-                       "--reason wont-do", "baton lock release"):
+                       "--reason wont-do", "baton lock release", "skipped"):
             self.assertIn(needed, text)
         doc = (ROOT / "docs/scheduling.md").read_text()
         for needed in ("## Triage on a schedule", "triage.since",
-                       "triage.max_per_run", "triage.stale_days"):
+                       "triage.max_per_run", "triage.stale_days", "skipped"):
             self.assertIn(needed, doc)
 
     def test_triage_skill_hands_bugs_to_refiner(self):
@@ -398,6 +413,23 @@ class TemplateTest(unittest.TestCase):
         self.assertIn("Spike for:", tmpl)
         self.assertIn("Origin: outside", tmpl)
 
+    def test_developer_texts_keep_chaining_habit(self):
+        def flat(text):
+            return " ".join(text.split())
+        texts = {
+            "agents/baton-developer.md": flat((ROOT / "agents/baton-developer.md").read_text()),
+            "references/habits.md": flat((ROOT / "references/habits.md").read_text()),
+            "develop_text()": flat(develop_text()),
+        }
+        for path, text in texts.items():
+            for phrase in ("one command per", "one command at a time", "do not chain",
+                           "don't chain", "never chain"):
+                self.assertNotIn(phrase, text.lower(), path)
+        for path in ("references/habits.md", "skills/develop/SKILL.md"):
+            text = flat((ROOT / path).read_text())
+            self.assertIn("Baton has no one-command-per-call rule", text, path)
+            self.assertIn("permission", text, path)
+
     def test_agents_keep_scratch_in_their_own_folder(self):
         def flat(path):
             return " ".join((ROOT / path).read_text().split())
@@ -413,6 +445,16 @@ class TemplateTest(unittest.TestCase):
             self.assertIn("baton-triager-<N>", text, path)
             self.assertIn("remove only", text.lower(), path)
         self.assertNotIn("/tmp/", flat("skills/review/SKILL.md"))
+
+    def test_habits_hold_the_denied_command_rule(self):
+        text = " ".join((ROOT / "references/habits.md").read_text().split())
+        self.assertIn(DENIED_LINE, text)
+        self.assertIn("Denied: none |", text)
+
+    def test_every_agent_holds_the_denied_command_rule(self):
+        for path in sorted((ROOT / "agents").glob("*.md")):
+            text = " ".join(path.read_text().split())
+            self.assertIn(DENIED_LINE, text, path.name)
 
     def test_docs_say_where_scratch_files_go(self):
         doc = " ".join((ROOT / "docs/scratch-files.md").read_text().split())
@@ -620,3 +662,22 @@ class TemplateTest(unittest.TestCase):
             self.assertIn("Bumps: <name>", read(path))
         for path in ("references/sprint-dispatch.md", "skills/sprint/SKILL.md", "README.md"):
             self.assertIn("bump_conflicts", read(path))
+
+    def test_triage_skill_covers_repair(self):
+        for path in ("skills/triage/SKILL.md", "references/commands-triager.md", "README.md"):
+            text = (ROOT / path).read_text()
+            self.assertIn("`repair`", text, path)
+            self.assertIn("broken-default-branch", text, path)
+        self.assertIn("priority 1", (ROOT / "skills/triage/SKILL.md").read_text())
+
+    def test_return_forms_have_a_place_for_denied_commands(self):
+        def flat(path):
+            return " ".join((ROOT / path).read_text().split())
+        for path in ("skills/develop/SKILL.md", "references/develop-cases.md",
+                     "skills/research/SKILL.md", "skills/review/SKILL.md"):
+            self.assertIn("Denied: none |", flat(path), path)
+        for path in ("skills/refine/SKILL.md", "skills/triage/SKILL.md",
+                     "agents/baton-triager.md"):
+            self.assertIn("denied command", flat(path), path)
+        for path in ("references/sprint-returns.md", "skills/sprint/SKILL.md"):
+            self.assertIn("Denied", flat(path), path)

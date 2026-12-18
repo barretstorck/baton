@@ -58,7 +58,11 @@ webhooks, and needs no forge CI. A run:
 1. Takes the same run lock as a sprint run, so the two never overlap, and exits at once if another
    run holds it.
 2. On its first run, records the start time and triages nothing; later runs only look at issues
-   created after it, never at older ones.
+   created after it, never at older ones. On that first run the queue's `skipped` key lists the
+   open issues created at or before the start time that have no Baton status label, no `closed:*`
+   label, no `awaiting-feedback` and no `needs-maintainer`, oldest first, so you can see what was
+   left out. Later runs print `skipped` as `[]`. Triage those issues one by one with
+   `/baton:triage <N>`, or include them by setting `triage.since` to an earlier ISO 8601 time.
 3. Triages open issues that have no Baton status label and no `closed:*` label, oldest first, one
    triager per issue. At most `triage.max_per_run` are triaged per run; the rest wait for the next
    run. If an issue has waited more than a day, the maintainer is notified once.

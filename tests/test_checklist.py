@@ -922,6 +922,16 @@ Written against: {SHA}
                           "- [ ] **2. B**", "  - Files: `lib/n.py` (new)")
         self.assertEqual(checklist.named_paths(text), ["lib/n.py"])
 
+    def test_anchor_is_cut_off(self):
+        text = self._plan("- [ ] **1. A**", "  - Files: `docs/a.md#usage`, `docs/n.md` (new)",
+                          "- [ ] **2. B**", "  - Uses: `docs/n.md#x`")
+        self.assertEqual(checklist.named_paths(text), ["docs/a.md"])
+
+    def test_spike_ref_token_is_kept(self):
+        text = self._plan("- [ ] **1. A**",
+                          "  - Uses: `refs/spikes/304:spike/policy.py`, `ghcr.io/hacs/action:main`")
+        self.assertEqual(checklist.named_paths(text), ["refs/spikes/304:spike/policy.py"])
+
     def test_images_and_dotted_code_references_are_not_paths(self):
         text = self._plan("- [ ] **1. A**",
                           "  - Uses: `ghcr.io/home-assistant/hassfest`, `ghcr.io/hacs/action:main`, "

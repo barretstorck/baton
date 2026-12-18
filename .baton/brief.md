@@ -46,7 +46,7 @@ This repository is Baton itself: a Claude Code plugin (skills, agents, hooks) pl
 
 The exact command that must pass before a pull request is opened:
 
-    PYTHONPATH=lib python3 -m unittest discover -s tests
+    scripts/test
 
 CI (`.github/workflows/ci.yml`) runs the same command on pull requests.
 
@@ -75,7 +75,7 @@ Baton may help with or ease these responsibilities, but they remain the maintain
 
 ## Conventions
 
-- Python is standard library only (no PyYAML or other packages); it must run with `python3` alone.
+- Python 3.11 or newer, standard library only (no PyYAML or other packages).
 - Pure text functions with thin `runner`-based wrappers, as in `lib/baton/checklist.py`.
 - Commit subjects are short sentences in the imperative or present tense, no prefixes
   (for example "Add baton usage: quota use per issue and role").

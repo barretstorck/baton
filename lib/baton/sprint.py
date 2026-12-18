@@ -5,6 +5,7 @@ The orchestrator keeps no memory between passes (design spec, section 6);
 requests, comments and the default branch's checks.
 """
 import collections
+import fnmatch
 import json
 import math
 import os
@@ -322,6 +323,8 @@ def snapshot(cfg, runner, milestone=None, bots=(), reviewers=(), machine=None, n
                 continue
         return created
 
+    ref_cache = {}
+
     def staleness(text, found, item):
         if not found or not found["tasks"]:
             return None
@@ -335,17 +338,32 @@ def snapshot(cfg, runner, milestone=None, bots=(), reviewers=(), machine=None, n
             created = blocker_created(item) if named else set()
             basenames = collections.Counter(f.rsplit("/", 1)[-1] for f in files)
 
+            def ending(path, names):
+                return sorted(f for f in names if f == path or f.endswith("/" + path))
+
             def present(path):
+                ref = _REF_TOKEN.match(path)
+                if ref:
+                    if ref.group(1) not in ref_cache:
+                        ref_cache[ref.group(1)] = ref_paths(runner, ref.group(1))
+                    return ref.group(2) in ref_cache[ref.group(1)]
                 if path in files or path in created:
                     return True
+                if any(c in path for c in "*?["):
+                    return glob_matches(path, files | created)
                 if path.endswith("/"):
                     return any(f.startswith(path) for f in files | created)
                 if "/" in path:
-                    return False
+                    return len(ending(path, files)) == 1 or bool(ending(path, created))
                 return basenames[path] == 1 or any(f.endswith("/" + path) for f in created)
             missing = [p for p in named if not present(p)]
-            ambiguous = {p: sorted(f for f in files if f.rsplit("/", 1)[-1] == p)
-                         for p in missing if "/" not in p and p not in created and basenames[p] > 1}
+            ambiguous = {}
+            for p in missing:
+                if _REF_TOKEN.match(p) or any(c in p for c in "*?[") or p.endswith("/") or p in created:
+                    continue
+                hits = ending(p, files)
+                if len(hits) > 1:
+                    ambiguous[p] = hits
         return {"missing_paths": missing,
                 "ambiguous_paths": ambiguous,
                 "path_check_skipped": skipped,
@@ -572,11 +590,32 @@ def lock_release(path):
         pass
 
 
+_REF_TOKEN = re.compile(r"^(refs/[^\s:]+):([^\s:]+)$")
+
+
 def tracked_paths(runner, branch):
     """The files tracked on origin/<branch>, after fetching it."""
     runner(["git", "fetch", "--quiet", "origin", branch])
     out = runner(["git", "ls-tree", "-r", "--name-only", f"origin/{branch}"])
     return {line for line in (out or "").splitlines() if line}
+
+
+def ref_paths(runner, ref):
+    """The files on origin's <ref>, after fetching it; empty when git cannot say."""
+    try:
+        runner(["git", "fetch", "--quiet", "origin", ref])
+        out = runner(["git", "ls-tree", "-r", "--name-only", "FETCH_HEAD"])
+    except RunError:
+        return set()
+    return {line for line in (out or "").splitlines() if line}
+
+
+def glob_matches(pattern, paths):
+    """True when a path matches the glob, segment by segment (`*` never crosses a `/`)."""
+    parts = pattern.split("/")
+    return any(len(f.split("/")) == len(parts)
+               and all(fnmatch.fnmatchcase(a, b) for a, b in zip(f.split("/"), parts))
+               for f in paths)
 
 
 def commits_behind(runner, base, branch):

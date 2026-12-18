@@ -23,7 +23,7 @@ CATEGORIES = ("spam", "duplicate", "support", "unclear", "feature", "bug",
               "maintenance", "spike", "unsure")
 REAL = ("feature", "bug", "maintenance", "spike")
 SUMMARY_KEYS = ("symptom", "expected", "actual", "area", "version", "type")
-KEYS = ("category", "duplicate_of", "priority", "severity", "comment", "summary")
+KEYS = ("category", "duplicate_of", "priority", "severity", "repair", "comment", "summary")
 COMMENT_MAX = 2000
 FIELD_MAX = {"symptom": 300, "expected": 300, "actual": 300, "area": 80,
              "version": 40, "type": 40}
@@ -99,6 +99,8 @@ def parse_decision(text, repo=None):
         value = decision[key]
         if _is_int(value) and not 1 <= value <= 4:
             problems.append(f"{key} must be 1 to 4")
+    if decision["repair"] is not None and not isinstance(decision["repair"], bool):
+        problems.append("repair must be true or false")
     comment = decision["comment"]
     if comment is not None:
         if not isinstance(comment, str):
@@ -112,6 +114,8 @@ def parse_decision(text, repo=None):
             problems.append("duplicate_of applies to a duplicate only")
         if decision["severity"] is not None and category != "bug":
             problems.append("severity applies to bugs only")
+        if decision["repair"] is not None and category != "bug":
+            problems.append("repair applies to bugs only")
         if decision["priority"] is not None and category not in REAL:
             problems.append("priority applies to feature, bug, maintenance and spike only")
         if category in ("support", "unclear"):
@@ -271,8 +275,8 @@ def apply(cfg, runner, number, decision, maintainers, terms, owner, repo):
                                 decision.get("comment") or UNSURE_TEXT,
                                 maintainers, terms,
                                 bots=identity.bot_logins())
-        if url is None:
-            return f"#{number}: already notified"
+        if url in (commentmod.ALREADY_NOTIFIED, commentmod.ALREADY_LABELLED):
+            return f"#{number}: {url}"
         return f"notified the maintainers about #{number}"
     return _apply_real(cfg, runner, number, decision, issue, maintainers)
 
@@ -296,14 +300,18 @@ def _apply_real(cfg, runner, number, decision, issue, maintainers):
         name = cfg.label(f"type:{other}")
         if name != target and name in present:
             removed.append(name)
-    forge.for_repo(runner=runner).issue_edit_labels(number, [target], removed,
+    repair = bool(decision.get("repair"))
+    added = [target, cfg.label("broken-default-branch")] if repair else [target]
+    forge.for_repo(runner=runner).issue_edit_labels(number, added, removed,
                                                     role="orchestrator")
-    if decision.get("priority") is not None:
-        labels.set_group(cfg, runner, number, "priority", decision["priority"])
+    priority = 1 if repair else decision.get("priority")
+    if priority is not None:
+        labels.set_group(cfg, runner, number, "priority", priority)
     if decision.get("severity") is not None:
         labels.set_group(cfg, runner, number, "severity", decision["severity"])
     labels.set_status(cfg, runner, number, "status:refinement")
-    return f"triaged #{number} as {category} and moved it to refinement"
+    kind = f"{category} (default-branch repair)" if repair else category
+    return f"triaged #{number} as {kind} and moved it to refinement"
 
 
 # Scheduled runs: which issues a run triages, and which it closes as stale.
@@ -338,13 +346,27 @@ def resolve_since(cfg, owner, repo, now, home=None):
     return now, True
 
 
+def _untriaged(issues, cfg):
+    """Open issues that carry none of the labels triage skips."""
+    skip = set(cfg.status_labels()) | {cfg.label(name) for name in HANDLED}
+    return [item for item in issues
+            if item.get("state") == "OPEN" and not _names(item) & skip]
+
+
+def _oldest_first(found):
+    return sorted(found, key=lambda item: (_parse(item["createdAt"]), item["number"]))
+
+
 def pending(issues, cfg, since):
     """Open issues created after `since` that triage has not acted on, oldest first."""
-    skip = set(cfg.status_labels()) | {cfg.label(name) for name in HANDLED}
-    found = [item for item in issues
-             if item.get("state") == "OPEN" and _parse(item["createdAt"]) > since
-             and not _names(item) & skip]
-    return sorted(found, key=lambda item: (_parse(item["createdAt"]), item["number"]))
+    return _oldest_first(item for item in _untriaged(issues, cfg)
+                         if _parse(item["createdAt"]) > since)
+
+
+def skipped(issues, cfg, since):
+    """Untriaged open issues created at or before `since`, oldest first."""
+    return _oldest_first(item for item in _untriaged(issues, cfg)
+                         if _parse(item["createdAt"]) <= since)
 
 
 def split_batch(pending_issues, max_per_run):

@@ -159,24 +159,65 @@ class ForgejoProbeTest(unittest.TestCase):
 
         def get(url, headers):
             seen.append(url)
-            return {"version": "13.0.5+gitea-1.22.0"}
-        lines, ok = doctor.forgejo_lines("https://f.example/", get)
+            return 200, {}, b'{"version": "13.0.5+gitea-1.22.0"}'
+        lines, ok = doctor.forgejo_lines("https://f.example/", None, get)
         self.assertTrue(ok)
         self.assertEqual(lines, ["forge: ok (Forgejo 13.0.5+gitea-1.22.0)"])
         self.assertEqual(seen, ["https://f.example/api/forgejo/v1/version"])
 
     def test_http_404(self):
-        def get(url, headers):
-            raise identity.IdentityError("request failed: HTTP 404")
-        lines, ok = doctor.forgejo_lines("https://f.example", get)
+        lines, ok = doctor.forgejo_lines("https://f.example", None, lambda u, h: (404, {}, b""))
         self.assertFalse(ok)
         self.assertIn("forge: FAIL: forge.url does not answer /api/forgejo/v1/version", lines[0])
         self.assertIn("HTTP 404", lines[0])
 
     def test_missing_version(self):
-        lines, ok = doctor.forgejo_lines("https://f.example", lambda u, h: {"x": 1})
+        lines, ok = doctor.forgejo_lines("https://f.example", None, lambda u, h: (200, {}, b'{"x": 1}'))
         self.assertFalse(ok)
         self.assertTrue(lines[0].startswith("forge: FAIL: "))
+
+    def test_unreachable(self):
+        lines, ok = doctor.forgejo_lines("https://f.example", None, lambda u, h: (None, {}, b""))
+        self.assertFalse(ok)
+        self.assertIn("request failed", lines[0])
+
+    def test_default_get_does_not_follow_redirects(self):
+        import inspect
+        default = inspect.signature(doctor.forgejo_lines).parameters["get"].default
+        self.assertIs(default, doctor.http_get)
+
+    def test_token_sent_on_probe(self):
+        seen = []
+
+        def get(url, headers):
+            seen.append((url, headers))
+            return 200, {}, b'{"version": "17.0.2+gitea-1.22.0"}'
+        lines, ok = doctor.forgejo_lines("https://f.example", "tok-123", get)
+        self.assertTrue(ok)
+        self.assertEqual(lines, ["forge: ok (Forgejo 17.0.2+gitea-1.22.0)"])
+        self.assertEqual(seen, [("https://f.example/api/forgejo/v1/version",
+                                 {"Accept": "application/json", "Authorization": "token tok-123"})])
+
+    def test_sign_in_required_without_token(self):
+        for status in (401, 403):
+            with self.subTest(status=status):
+                lines, ok = doctor.forgejo_lines(
+                    "https://f.example", None,
+                    lambda u, h: (status, {}, b'{"message": "Only signed in user is allowed to call APIs."}'))
+                self.assertFalse(ok)
+                self.assertTrue(lines[0].startswith("forge: FAIL: "), lines[0])
+                self.assertIn("requires sign-in", lines[0])
+                for source in ("FORGEJO_TOKEN", "token_path", "forgejo-token"):
+                    self.assertIn(source, lines[0])
+                self.assertNotIn("not Forgejo", lines[0])
+
+    def test_refused_token_is_not_printed(self):
+        lines, ok = doctor.forgejo_lines(
+            "https://f.example", "tok-123",
+            lambda u, h: (401, {}, b'{"message": "invalid token tok-123"}'))
+        self.assertFalse(ok)
+        self.assertIn("HTTP 401", lines[0])
+        self.assertNotIn("tok-123", "\n".join(lines))
 
 
 class HttpGetRedirectTest(unittest.TestCase):
@@ -387,10 +428,28 @@ class CmdDoctorForgeTest(unittest.TestCase):
             "https://f.example/o/r.git", "## Hosts\n\nforge: forgejo https://f.example\n")
         self.assertEqual(code, 0)
         self.assertIn("forge: ok (Forgejo 1)", out)
-        fl.assert_called_once_with("https://f.example")
+        fl.assert_called_once_with("https://f.example", "tok")
+        self.ft.assert_called_once_with("forgejo", "o", "r")
         main.assert_not_called()
         for call in run_.call_args_list:
             self.assertNotEqual(call.args[0][0], "gh")
+
+    def test_forgejo_no_token(self):
+        code, _, _, fl, _ = self.run_doctor(
+            "https://f.example/o/r.git", "## Hosts\n\nforge: forgejo https://f.example\n",
+            token_error=True)
+        self.assertEqual(code, 0)
+        fl.assert_called_once_with("https://f.example", None)
+
+    def test_forgejo_url_with_other_port_or_scheme_fails(self):
+        for url in ("http://f.example", "https://f.example:8443"):
+            code, out, _, fl, main = self.run_doctor(
+                "https://f.example/o/r.git", f"## Hosts\n\nforge: forgejo {url}\n")
+            self.assertEqual(code, 1)
+            self.assertTrue(out.startswith("forge: FAIL: "), out)
+            fl.assert_not_called()
+            self.ft.assert_not_called()
+            main.assert_not_called()
 
     def test_forgejo_prints_github_only_skips(self):
         code, out, _, _, _ = self.run_doctor(

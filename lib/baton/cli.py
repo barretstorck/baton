@@ -287,6 +287,7 @@ def _triage_queue():
         "first_run": first_run,
         "since": since.isoformat(),
         "batch": [item["number"] for item in batch],
+        "skipped": [i["number"] for i in triage.skipped(issues, cfg, since)] if first_run else [],
         "waiting": [item["number"] for item in waiting],
         "overdue": late["number"] if late else None,
         "stale": triage.stale(issues, cfg, now, block["stale_days"], maintainers),
@@ -648,7 +649,7 @@ def _notify_rules():
                                  "This issue matches a notify rule in the brief.",
                                  _maintainers(cfg), scan.load_terms(),
                                  bots=_bots())
-            print(f"#{number} {url or 'already notified'}")
+            print(f"#{number} {url}")
     except comment.CommentError as error:
         print(f"baton: {error}", file=sys.stderr)
         return 1
@@ -670,7 +671,7 @@ def cmd_notify(opts):
     except comment.CommentError as error:
         print(f"baton: {error}", file=sys.stderr)
         return 1
-    print(url or "already notified")
+    print(url)
     return 0
 
 
@@ -888,6 +889,20 @@ def _identity_rotate(opts):
     return 0 if ok else 1
 
 
+def _push_origin_problem(url, repo):
+    """Why the tier-0 push origin is not `repo` (owner/repo), or None. A GitHub URL is checked as before."""
+    if identity.github_repo(url) is not None:
+        return identity.origin_problem(url, repo)
+    try:
+        found = forge.resolve(url, config.load(os.getcwd()))
+    except (identity.ForgeError, config.ConfigError, OSError):
+        return identity.origin_problem(url, repo)
+    name = f"{found['owner']}/{found['repo']}"
+    if name.lower() != repo.lower():
+        return f"origin is {name}, not {repo}"
+    return None
+
+
 @cliargs.command("push")
 def cmd_push(opts):
     info = forge.for_repo().repo_view("nameWithOwner,defaultBranchRef")
@@ -899,7 +914,7 @@ def cmd_push(opts):
     if identity.pushes_to_origin():
         try:
             url = run.run(["git", "remote", "get-url", "--push", "origin"], cwd=os.getcwd()).strip()
-            problem = identity.origin_problem(url, info["nameWithOwner"])
+            problem = _push_origin_problem(url, info["nameWithOwner"])
         except run.RunError:
             problem = "no origin remote"
         if problem:
@@ -933,6 +948,28 @@ def _forge_kind(cfg):
         return ""
 
 
+def _doctor_forge(found, spike):
+    """The doctor report for a Forgejo or GitLab origin; the exit code."""
+    kind = found["kind"]
+    try:
+        forge.check_url(found["url"], found["origin"])
+    except forge.ForgejoError as e:
+        print(f"forge: FAIL: {e}")
+        return 1
+    try:
+        token = identity.forge_token(kind, found["owner"], found["repo"])
+    except identity.IdentityError:
+        token = None
+    if kind == "forgejo":
+        lines, ok = doctor.forgejo_lines(found["url"], token)
+    else:
+        lines, ok = doctor.gitlab_lines(found["url"], token)
+        lines = lines + doctor.gitlab_expiry_lines(found["url"], found["owner"], found["repo"],
+                                                   datetime.now().date())
+    print("\n".join(lines + doctor.GITHUB_ONLY_SKIPS + doctor.spike_lines(spike)))
+    return 0 if ok else 1
+
+
 @cliargs.command("doctor")
 def cmd_doctor(opts):
     cfg = config.load(os.getcwd())
@@ -944,25 +981,8 @@ def cmd_doctor(opts):
     except (identity.ForgeError, config.ConfigError) as e:
         print(f"forge: FAIL: {e}")
         return 1
-    if found is not None and found["kind"] == "forgejo":
-        lines, ok = doctor.forgejo_lines(found["url"])
-        print("\n".join(lines + doctor.GITHUB_ONLY_SKIPS + doctor.spike_lines(spike)))
-        return 0 if ok else 1
-    if found is not None and found["kind"] == "gitlab":
-        try:
-            forge.check_url(found["url"], found["origin"])
-        except forge.ForgejoError as e:
-            print(f"forge: FAIL: {e}")
-            return 1
-        try:
-            token = identity.forge_token("gitlab", found["owner"], found["repo"])
-        except identity.IdentityError:
-            token = None
-        lines, ok = doctor.gitlab_lines(found["url"], token)
-        lines = lines + doctor.gitlab_expiry_lines(found["url"], found["owner"], found["repo"],
-                                                   datetime.now().date())
-        print("\n".join(lines + doctor.GITHUB_ONLY_SKIPS + doctor.spike_lines(spike)))
-        return 0 if ok else 1
+    if found is not None and found["kind"] in ("forgejo", "gitlab"):
+        return _doctor_forge(found, spike)
     return doctor.main(_repo_name(), spike=spike)
 
 

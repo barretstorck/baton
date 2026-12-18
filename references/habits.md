@@ -5,6 +5,19 @@ of calls times the size of its conversation. A developer that read whole files a
 long runs grew to 300K-680K tokens in the second photofactory sprint, and calls made above 250K
 were most of the cost. These habits keep a conversation small. They are not optional.
 
+## A denied command
+
+A denied command is reported, and that line of work stops. Never get the same result another way.
+
+"Denied" means Claude Code refused the tool call: the permission prompt was declined, a permission
+rule or the auto-mode classifier refused it, or a hook blocked it. A `baton` command or a git hook
+that runs and exits with an error is not a denial; your skill says how to handle those (for
+example `references/develop-cases.md`, Hook refusals).
+
+Add one line per denied command to the return form of your final message:
+
+    Denied: none | <the command, word for word>: <the reason it was refused, word for word>
+
 ## Read what you need
 
 Find the part you need, then read only that part. `cat` is fine for a short file, or when you
@@ -38,6 +51,10 @@ read the summary and the failures from it:
 Chain commands that belong together in one shell call, for example fetch, check out and show
 the log, or build, test and print the summary. A separate call for each costs the whole
 conversation again each time.
+
+Baton has no one-command-per-call rule. The permission system decides what may run: Claude Code's
+permission rules and Baton's gate, a `PreToolUse` hook on Bash calls. A repository that wants a
+single command in each call sets that in its own permission rules.
 
 ## Wait once
 
