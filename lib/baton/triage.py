@@ -300,14 +300,18 @@ def _apply_real(cfg, runner, number, decision, issue, maintainers):
         name = cfg.label(f"type:{other}")
         if name != target and name in present:
             removed.append(name)
-    forge.for_repo(runner=runner).issue_edit_labels(number, [target], removed,
+    repair = bool(decision.get("repair"))
+    added = [target, cfg.label("broken-default-branch")] if repair else [target]
+    forge.for_repo(runner=runner).issue_edit_labels(number, added, removed,
                                                     role="orchestrator")
-    if decision.get("priority") is not None:
-        labels.set_group(cfg, runner, number, "priority", decision["priority"])
+    priority = 1 if repair else decision.get("priority")
+    if priority is not None:
+        labels.set_group(cfg, runner, number, "priority", priority)
     if decision.get("severity") is not None:
         labels.set_group(cfg, runner, number, "severity", decision["severity"])
     labels.set_status(cfg, runner, number, "status:refinement")
-    return f"triaged #{number} as {category} and moved it to refinement"
+    kind = f"{category} (default-branch repair)" if repair else category
+    return f"triaged #{number} as {kind} and moved it to refinement"
 
 
 # Scheduled runs: which issues a run triages, and which it closes as stale.
