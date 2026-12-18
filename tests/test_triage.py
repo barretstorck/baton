@@ -36,6 +36,16 @@ def refused(testcase, base_category, fragment, **changes):
 
 
 class ParseTests(unittest.TestCase):
+    def test_reports_every_problem_at_once(self):
+        data = valid("maintenance")
+        data["priority"] = "2"
+        data["summary"]["area"] = "x" * 81
+        with self.assertRaises(triage.TriageError) as ctx:
+            triage.parse_decision(json.dumps(data))
+        text = str(ctx.exception)
+        self.assertIn("priority must be an integer", text)
+        self.assertIn("summary.area is over 80 characters", text)
+
     def test_valid_each_category(self):
         for category in triage.CATEGORIES:
             got = triage.parse_decision(json.dumps(valid(category)))
