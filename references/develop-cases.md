@@ -81,6 +81,11 @@ is missing, a task is in the wrong order), propose new tasks instead of improvis
   criteria. If they would change what the issue promises, say so plainly.
 - Push nothing half-done that the new plan does not use.
 
+A task whose Check cannot pass because the change it needs is in a later task is a REPLAN, not a
+commit that leaves the branch red. The REPLAN's `Why:` names the dependency: which later task, and
+what it provides that this task's Check needs. The proposed tasks put the preparatory change first
+or merge the two tasks.
+
 Before returning, post the REPLAN block as a developer `status` comment whose first body line is
 exactly `REPLAN from task <n>` (see "Posting a comment" below). `baton task done issue` then
 refuses that task and every later one until the orchestrator replaces the plan.
