@@ -178,6 +178,39 @@ class ForgejoProbeTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(lines[0].startswith("forge: FAIL: "))
 
+    def test_token_sent_on_probe(self):
+        seen = []
+
+        def get(url, headers):
+            seen.append((url, headers))
+            return 200, {}, b'{"version": "17.0.2+gitea-1.22.0"}'
+        lines, ok = doctor.forgejo_lines("https://f.example", "tok-123", get)
+        self.assertTrue(ok)
+        self.assertEqual(lines, ["forge: ok (Forgejo 17.0.2+gitea-1.22.0)"])
+        self.assertEqual(seen, [("https://f.example/api/forgejo/v1/version",
+                                 {"Accept": "application/json", "Authorization": "token tok-123"})])
+
+    def test_sign_in_required_without_token(self):
+        for status in (401, 403):
+            with self.subTest(status=status):
+                lines, ok = doctor.forgejo_lines(
+                    "https://f.example", None,
+                    lambda u, h: (status, {}, b'{"message": "Only signed in user is allowed to call APIs."}'))
+                self.assertFalse(ok)
+                self.assertTrue(lines[0].startswith("forge: FAIL: "), lines[0])
+                self.assertIn("requires sign-in", lines[0])
+                for source in ("FORGEJO_TOKEN", "token_path", "forgejo-token"):
+                    self.assertIn(source, lines[0])
+                self.assertNotIn("not Forgejo", lines[0])
+
+    def test_refused_token_is_not_printed(self):
+        lines, ok = doctor.forgejo_lines(
+            "https://f.example", "tok-123",
+            lambda u, h: (401, {}, b'{"message": "invalid token tok-123"}'))
+        self.assertFalse(ok)
+        self.assertIn("HTTP 401", lines[0])
+        self.assertNotIn("tok-123", "\n".join(lines))
+
 
 class HttpGetRedirectTest(unittest.TestCase):
     def test_redirect_not_followed_and_token_not_resent(self):
