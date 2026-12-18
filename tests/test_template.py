@@ -322,11 +322,11 @@ class TemplateTest(unittest.TestCase):
         text = (ROOT / "skills/triage/SKILL.md").read_text()
         for needed in ("## Scheduled runs", "baton lock acquire",
                        "baton triage queue", "baton notify",
-                       "--reason wont-do", "baton lock release"):
+                       "--reason wont-do", "baton lock release", "skipped"):
             self.assertIn(needed, text)
         doc = (ROOT / "docs/scheduling.md").read_text()
         for needed in ("## Triage on a schedule", "triage.since",
-                       "triage.max_per_run", "triage.stale_days"):
+                       "triage.max_per_run", "triage.stale_days", "skipped"):
             self.assertIn(needed, doc)
 
     def test_triage_skill_hands_bugs_to_refiner(self):
