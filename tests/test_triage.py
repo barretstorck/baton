@@ -36,6 +36,22 @@ def refused(testcase, base_category, fragment, **changes):
 
 
 class ParseTests(unittest.TestCase):
+    def test_single_problem_message_unchanged(self):
+        data = valid("maintenance")
+        data["priority"] = "2"
+        with self.assertRaises(triage.TriageError) as ctx:
+            triage.parse_decision(json.dumps(data))
+        self.assertEqual(str(ctx.exception), "priority must be an integer")
+
+    def test_one_field_breaks_several_rules(self):
+        data = valid("maintenance")
+        data["summary"]["actual"] = "`" + "x" * 300
+        with self.assertRaises(triage.TriageError) as ctx:
+            triage.parse_decision(json.dumps(data))
+        text = str(ctx.exception)
+        self.assertIn("summary.actual is over 300 characters", text)
+        self.assertIn("summary.actual holds a backtick", text)
+
     def test_reports_every_problem_at_once(self):
         data = valid("maintenance")
         data["priority"] = "2"
