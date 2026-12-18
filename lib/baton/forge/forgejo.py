@@ -528,7 +528,7 @@ class Forgejo:
             found = self._request("GET", f"{self._repo_path()}/issues/{number}")
         except ForgejoError:
             return False
-        return isinstance(found, dict) and "pull_request" not in found
+        return isinstance(found, dict) and found.get("pull_request") is None
 
     def _required_contexts(self, base):
         branch = urllib.parse.quote(base, safe="")
