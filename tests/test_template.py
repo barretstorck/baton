@@ -5,6 +5,9 @@ from baton import config, frontmatter, sprint, triage
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+DENIED_LINE = ("A denied command is reported, and that line of work stops. "
+               "Never get the same result another way.")
+
 
 def sprint_text():
     """The sprint skill followed by its references/sprint-*.md files."""
@@ -421,6 +424,11 @@ class TemplateTest(unittest.TestCase):
             self.assertIn("baton-triager-<N>", text, path)
             self.assertIn("remove only", text.lower(), path)
         self.assertNotIn("/tmp/", flat("skills/review/SKILL.md"))
+
+    def test_habits_hold_the_denied_command_rule(self):
+        text = " ".join((ROOT / "references/habits.md").read_text().split())
+        self.assertIn(DENIED_LINE, text)
+        self.assertIn("Denied: none |", text)
 
     def test_docs_say_where_scratch_files_go(self):
         doc = " ".join((ROOT / "docs/scratch-files.md").read_text().split())

@@ -5,6 +5,19 @@ of calls times the size of its conversation. A developer that read whole files a
 long runs grew to 300K-680K tokens in the second photofactory sprint, and calls made above 250K
 were most of the cost. These habits keep a conversation small. They are not optional.
 
+## A denied command
+
+A denied command is reported, and that line of work stops. Never get the same result another way.
+
+"Denied" means Claude Code refused the tool call: the permission prompt was declined, a permission
+rule or the auto-mode classifier refused it, or a hook blocked it. A `baton` command or a git hook
+that runs and exits with an error is not a denial; your skill says how to handle those (for
+example `references/develop-cases.md`, Hook refusals).
+
+Add one line per denied command to the return form of your final message:
+
+    Denied: none | <the command, word for word>: <the reason it was refused, word for word>
+
 ## Read what you need
 
 Find the part you need, then read only that part. `cat` is fine for a short file, or when you
