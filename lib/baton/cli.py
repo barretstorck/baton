@@ -955,7 +955,16 @@ def cmd_doctor(opts):
         print(f"forge: FAIL: {e}")
         return 1
     if found is not None and found["kind"] == "forgejo":
-        lines, ok = doctor.forgejo_lines(found["url"])
+        try:
+            forge.check_url(found["url"], found["origin"])
+        except forge.ForgejoError as e:
+            print(f"forge: FAIL: {e}")
+            return 1
+        try:
+            token = identity.forge_token("forgejo", found["owner"], found["repo"])
+        except identity.IdentityError:
+            token = None
+        lines, ok = doctor.forgejo_lines(found["url"], token)
         print("\n".join(lines + doctor.GITHUB_ONLY_SKIPS + doctor.spike_lines(spike)))
         return 0 if ok else 1
     if found is not None and found["kind"] == "gitlab":

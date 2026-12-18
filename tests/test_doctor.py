@@ -428,10 +428,28 @@ class CmdDoctorForgeTest(unittest.TestCase):
             "https://f.example/o/r.git", "## Hosts\n\nforge: forgejo https://f.example\n")
         self.assertEqual(code, 0)
         self.assertIn("forge: ok (Forgejo 1)", out)
-        fl.assert_called_once_with("https://f.example")
+        fl.assert_called_once_with("https://f.example", "tok")
+        self.ft.assert_called_once_with("forgejo", "o", "r")
         main.assert_not_called()
         for call in run_.call_args_list:
             self.assertNotEqual(call.args[0][0], "gh")
+
+    def test_forgejo_no_token(self):
+        code, _, _, fl, _ = self.run_doctor(
+            "https://f.example/o/r.git", "## Hosts\n\nforge: forgejo https://f.example\n",
+            token_error=True)
+        self.assertEqual(code, 0)
+        fl.assert_called_once_with("https://f.example", None)
+
+    def test_forgejo_url_with_other_port_or_scheme_fails(self):
+        for url in ("http://f.example", "https://f.example:8443"):
+            code, out, _, fl, main = self.run_doctor(
+                "https://f.example/o/r.git", f"## Hosts\n\nforge: forgejo {url}\n")
+            self.assertEqual(code, 1)
+            self.assertTrue(out.startswith("forge: FAIL: "), out)
+            fl.assert_not_called()
+            self.ft.assert_not_called()
+            main.assert_not_called()
 
     def test_forgejo_prints_github_only_skips(self):
         code, out, _, _, _ = self.run_doctor(
