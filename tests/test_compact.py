@@ -35,7 +35,7 @@ class CompactTest(unittest.TestCase):
         self.assertNotIn("SubagentStop", hooks)
 
     def test_reminder_matches_orchestrator_rule(self):
-        for name in ("agents/baton-orchestrator.md", "skills/sprint/SKILL.md"):
+        for name in ("skills/sprint/SKILL.md",):
             text = " ".join((ROOT / name).read_text().split())
             self.assertIn("baton sprint-status", text, name)
             self.assertIn("compaction", text, name)
