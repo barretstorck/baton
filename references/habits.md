@@ -39,6 +39,10 @@ Chain commands that belong together in one shell call, for example fetch, check 
 the log, or build, test and print the summary. A separate call for each costs the whole
 conversation again each time.
 
+Baton has no one-command-per-call rule. The permission system decides what may run: Claude Code's
+permission rules and Baton's gate, a `PreToolUse` hook on Bash calls. A repository that wants a
+single command in each call sets that in its own permission rules.
+
 ## Wait once
 
 Run a long command in the foreground with a long timeout (up to ten minutes). For anything
