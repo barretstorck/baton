@@ -679,6 +679,21 @@ class QueueCommandTests(unittest.TestCase):
             self.assertFalse(json.loads(text)["first_run"])
             self.assertEqual(json.loads(text)["reproduce"], [])
 
+    def test_first_run_reports_older_untriaged_issues(self):
+        def issue(number, labels=()):
+            return {"number": number, "state": "OPEN", "comments": [],
+                    "labels": [{"name": name} for name in labels],
+                    "author": {"login": "x"}, "createdAt": "2020-01-01T00:00:00Z"}
+        issues = [issue(1), issue(2, ["status:in-dev"]), issue(3, ["awaiting-feedback"])]
+        with tempfile.TemporaryDirectory() as home:
+            _, text = self.drive(issues, home)
+            data = json.loads(text)
+            self.assertTrue(data["first_run"])
+            self.assertEqual(data["batch"], [])
+            self.assertEqual(data["skipped"], [1])
+            _, text = self.drive(issues, home)
+            self.assertEqual(json.loads(text)["skipped"], [])
+
     def test_later_run_caps_batch(self):
         old = datetime.now(timezone.utc) - timedelta(days=3)
         issues = [{"number": n, "state": "OPEN", "labels": [], "comments": [],
