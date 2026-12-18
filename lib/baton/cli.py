@@ -943,6 +943,28 @@ def _forge_kind(cfg):
         return ""
 
 
+def _doctor_forge(found, spike):
+    """The doctor report for a Forgejo or GitLab origin; the exit code."""
+    kind = found["kind"]
+    try:
+        forge.check_url(found["url"], found["origin"])
+    except forge.ForgejoError as e:
+        print(f"forge: FAIL: {e}")
+        return 1
+    try:
+        token = identity.forge_token(kind, found["owner"], found["repo"])
+    except identity.IdentityError:
+        token = None
+    if kind == "forgejo":
+        lines, ok = doctor.forgejo_lines(found["url"], token)
+    else:
+        lines, ok = doctor.gitlab_lines(found["url"], token)
+        lines = lines + doctor.gitlab_expiry_lines(found["url"], found["owner"], found["repo"],
+                                                   datetime.now().date())
+    print("\n".join(lines + doctor.GITHUB_ONLY_SKIPS + doctor.spike_lines(spike)))
+    return 0 if ok else 1
+
+
 @cliargs.command("doctor")
 def cmd_doctor(opts):
     cfg = config.load(os.getcwd())
@@ -954,34 +976,8 @@ def cmd_doctor(opts):
     except (identity.ForgeError, config.ConfigError) as e:
         print(f"forge: FAIL: {e}")
         return 1
-    if found is not None and found["kind"] == "forgejo":
-        try:
-            forge.check_url(found["url"], found["origin"])
-        except forge.ForgejoError as e:
-            print(f"forge: FAIL: {e}")
-            return 1
-        try:
-            token = identity.forge_token("forgejo", found["owner"], found["repo"])
-        except identity.IdentityError:
-            token = None
-        lines, ok = doctor.forgejo_lines(found["url"], token)
-        print("\n".join(lines + doctor.GITHUB_ONLY_SKIPS + doctor.spike_lines(spike)))
-        return 0 if ok else 1
-    if found is not None and found["kind"] == "gitlab":
-        try:
-            forge.check_url(found["url"], found["origin"])
-        except forge.ForgejoError as e:
-            print(f"forge: FAIL: {e}")
-            return 1
-        try:
-            token = identity.forge_token("gitlab", found["owner"], found["repo"])
-        except identity.IdentityError:
-            token = None
-        lines, ok = doctor.gitlab_lines(found["url"], token)
-        lines = lines + doctor.gitlab_expiry_lines(found["url"], found["owner"], found["repo"],
-                                                   datetime.now().date())
-        print("\n".join(lines + doctor.GITHUB_ONLY_SKIPS + doctor.spike_lines(spike)))
-        return 0 if ok else 1
+    if found is not None and found["kind"] in ("forgejo", "gitlab"):
+        return _doctor_forge(found, spike)
     return doctor.main(_repo_name(), spike=spike)
 
 
