@@ -24,7 +24,8 @@ class CompactTest(unittest.TestCase):
 
     def test_reminder_text(self):
         self.assertIn("baton sprint-status", compact.REMINDER)
-        self.assertIn("sprint orchestrator", compact.REMINDER)
+        self.assertIn("Baton sprint", compact.REMINDER)
+        self.assertNotIn("baton-orchestrator", compact.REMINDER)
 
     def test_hooks_json_has_compact_reminder(self):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
