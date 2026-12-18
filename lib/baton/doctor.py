@@ -69,19 +69,6 @@ GITHUB_ONLY_SKIPS = [
 FORGEJO_VERSION_PATH = "/api/forgejo/v1/version"
 
 
-def forgejo_lines(url, get=identity._get):
-    """Probe a Forgejo host (Gitea does not serve this path); (lines, ok)."""
-    try:
-        reply = get(url.rstrip("/") + FORGEJO_VERSION_PATH, {"Accept": "application/json"})
-        version = reply.get("version") if isinstance(reply, dict) else None
-        if not isinstance(version, str):
-            raise identity.IdentityError("no version in the reply")
-    except identity.IdentityError as e:
-        return ([f"forge: FAIL: forge.url does not answer {FORGEJO_VERSION_PATH} ({e}), "
-                 "so it is not Forgejo (Gitea does not serve this path)"], False)
-    return [f"forge: ok (Forgejo {version})"], True
-
-
 GITLAB_VERSION_PATH = "/api/v4/version"
 GITLAB_SELF_PATH = "/api/v4/personal_access_tokens/self"
 ROTATE_WITHIN_DAYS = 30
@@ -112,6 +99,37 @@ def http_get(url, headers):
         return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, body
     except (urllib.error.URLError, OSError):
         return None, {}, b""
+
+
+def forgejo_lines(url, token=None, get=http_get):
+    """Probe a Forgejo host (Gitea does not serve this path); (lines, ok).
+
+    The reply body is read only for `version` on a 200 and never printed: a refused token can be echoed in it.
+    """
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"token {token}"
+    status, _reply_headers, body = get(url.rstrip("/") + FORGEJO_VERSION_PATH, headers)
+    if status in (401, 403):
+        if token:
+            return [f"forge: FAIL: Forgejo refused the token on {FORGEJO_VERSION_PATH} (HTTP {status})"], False
+        return [f"forge: FAIL: forge.url requires sign-in for {FORGEJO_VERSION_PATH} (HTTP {status}); "
+                "set FORGEJO_TOKEN, or token_path in the [forgejo] table of identity.toml, "
+                "or put the token in the forgejo-token file"], False
+    if status is None:
+        why = "request failed"
+    elif status != 200:
+        why = f"request failed: HTTP {status}"
+    else:
+        try:
+            version = json.loads(body).get("version")
+        except (ValueError, AttributeError):
+            version = None
+        if isinstance(version, str):
+            return [f"forge: ok (Forgejo {version})"], True
+        why = "no version in the reply"
+    return [f"forge: FAIL: forge.url does not answer {FORGEJO_VERSION_PATH} ({why}), "
+            "so it is not Forgejo (Gitea does not serve this path)"], False
 
 
 def gitlab_lines(url, token, get=http_get):
