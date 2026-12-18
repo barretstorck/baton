@@ -11,6 +11,8 @@ KINDS = {"question", "status", "decision", "plan", "review", "findings", "reply"
 TARGETS = {"issue", "pr"}
 _QUESTION = ":question -->"
 _DECISION = ":decision -->"
+ALREADY_NOTIFIED = "already notified"
+ALREADY_LABELLED = "already notified; labelled"
 NOTIFY_CAUSES = ("stuck", "approval", "triage-unsure", "spike-infeasible",
                  "repro-skipped", "rule")
 
@@ -112,17 +114,24 @@ def notified(comments, cause, trusted):
 def notify(cfg, runner, number, cause, text, maintainers, terms, bots=()):
     """Label an issue needs-maintainer and mention the maintainers, once per cause.
 
-    Returns the comment's URL, or None when the issue was already notified for it by a
-    maintainer or one of `bots` (Baton logins); anyone else's marker comment is ignored.
+    Returns the comment's URL. When a maintainer or one of `bots` (Baton logins) already
+    notified the issue for this cause (anyone else's marker comment is ignored), nothing is
+    posted and it returns ALREADY_LABELLED if needs-maintainer was added now, else
+    ALREADY_NOTIFIED (the label was already there).
     """
     if cause not in NOTIFY_CAUSES:
         raise CommentError(f"unknown cause {cause!r}; use one of {list(NOTIFY_CAUSES)}")
     if not maintainers:
         raise CommentError("no maintainers to mention")
-    found = forge.for_repo(runner=runner).issue_view(number, "comments", empty={})
+    found = forge.for_repo(runner=runner).issue_view(number, "comments,labels", empty={})
     comments = identity.mark_authors(runner, number, found.get("comments"))
     if notified(comments, cause, list(maintainers) + sorted(bots)):
-        return None
+        label = cfg.label("needs-maintainer")
+        names = [item.get("name") for item in found.get("labels") or []]
+        if label in names:
+            return ALREADY_NOTIFIED
+        forge.for_repo(runner=runner).issue_edit_labels(number, [label], role="orchestrator")
+        return ALREADY_LABELLED
     mentions = " ".join(f"@{handle}" for handle in maintainers)
     body = f"{_notify_marker(cause)}\n{mentions}\n{text.strip()}"
     text_out = compose("orchestrator", "status", body)
