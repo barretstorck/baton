@@ -36,6 +36,45 @@ def refused(testcase, base_category, fragment, **changes):
 
 
 class ParseTests(unittest.TestCase):
+    def test_repository_name_is_not_a_shell_word(self):
+        data = valid("maintenance")
+        data["summary"]["area"] = "baton triage apply"
+        text = json.dumps(data)
+        triage.parse_decision(text, repo="baton")
+        triage.parse_decision(text, repo="Baton")
+        for repo in (None, "other"):
+            with self.assertRaises(triage.TriageError):
+                triage.parse_decision(text, repo=repo)
+        data["summary"]["actual"] = "git push"
+        with self.assertRaises(triage.TriageError):
+            triage.parse_decision(json.dumps(data), repo="baton")
+
+    def test_single_problem_message_unchanged(self):
+        data = valid("maintenance")
+        data["priority"] = "2"
+        with self.assertRaises(triage.TriageError) as ctx:
+            triage.parse_decision(json.dumps(data))
+        self.assertEqual(str(ctx.exception), "priority must be an integer")
+
+    def test_one_field_breaks_several_rules(self):
+        data = valid("maintenance")
+        data["summary"]["actual"] = "`" + "x" * 300
+        with self.assertRaises(triage.TriageError) as ctx:
+            triage.parse_decision(json.dumps(data))
+        text = str(ctx.exception)
+        self.assertIn("summary.actual is over 300 characters", text)
+        self.assertIn("summary.actual holds a backtick", text)
+
+    def test_reports_every_problem_at_once(self):
+        data = valid("maintenance")
+        data["priority"] = "2"
+        data["summary"]["area"] = "x" * 81
+        with self.assertRaises(triage.TriageError) as ctx:
+            triage.parse_decision(json.dumps(data))
+        text = str(ctx.exception)
+        self.assertIn("priority must be an integer", text)
+        self.assertIn("summary.area is over 80 characters", text)
+
     def test_valid_each_category(self):
         for category in triage.CATEGORIES:
             got = triage.parse_decision(json.dumps(valid(category)))
@@ -378,7 +417,7 @@ class ApplyTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    def drive(self, args, text=None):
+    def drive(self, args, text=None, repo="o/r"):
         import io
         import os
         import tempfile
@@ -391,7 +430,7 @@ class CliTests(unittest.TestCase):
             if cmd[:3] == ["gh", "issue", "view"]:
                 return issue_json()
             if cmd[:3] == ["gh", "repo", "view"]:
-                return '{"nameWithOwner": "o/r"}'
+                return json.dumps({"nameWithOwner": repo})
             return ""
         cfg = mock.MagicMock()
         cfg.maintainers.return_value = ["Boss"]
@@ -415,6 +454,13 @@ class CliTests(unittest.TestCase):
     def writes(self, calls):
         return [c for c in calls if c[:3] not in (["gh", "issue", "view"],
                                                   ["gh", "repo", "view"])]
+
+    def test_apply_allows_repository_name_in_summary(self):
+        data = valid("bug")
+        data["summary"]["area"] = "baton triage apply"
+        code, _, err, _ = self.drive(["triage", "apply", "5", "FILE"],
+                                     json.dumps(data), repo="o/baton")
+        self.assertEqual(code, 0, err)
 
     def test_valid_spam(self):
         code, out, _, calls = self.drive(["triage", "apply", "5", "FILE"],
@@ -488,6 +534,17 @@ class SelectionTests(unittest.TestCase):
                   item(13, labels=["needs-maintainer"]), item(14, labels=["bug"])]
         got = [i["number"] for i in triage.pending(issues, cfg, since)]
         self.assertEqual(got, [3, 9, 14])
+
+    def test_skipped_lists_older_untriaged(self):
+        cfg = make_cfg()
+        since = NOW - timedelta(days=2)
+        issues = [item(1, {"days": 3}), item(2, {"days": 5}), item(3, {"hours": 1}),
+                  item(4, {"days": 3}, state="CLOSED"),
+                  item(5, {"days": 3}, labels=["status:in-dev"]),
+                  item(6, {"days": 3}, labels=["closed:spam"]),
+                  item(7, {"days": 3}, labels=["awaiting-feedback"])]
+        got = [i["number"] for i in triage.skipped(issues, cfg, since)]
+        self.assertEqual(got, [2, 1])
 
     def test_split_batch(self):
         issues = [item(n) for n in range(12)]
@@ -678,6 +735,21 @@ class QueueCommandTests(unittest.TestCase):
             _, text = self.drive([issue], home)
             self.assertFalse(json.loads(text)["first_run"])
             self.assertEqual(json.loads(text)["reproduce"], [])
+
+    def test_first_run_reports_older_untriaged_issues(self):
+        def issue(number, labels=()):
+            return {"number": number, "state": "OPEN", "comments": [],
+                    "labels": [{"name": name} for name in labels],
+                    "author": {"login": "x"}, "createdAt": "2020-01-01T00:00:00Z"}
+        issues = [issue(1), issue(2, ["status:in-dev"]), issue(3, ["awaiting-feedback"])]
+        with tempfile.TemporaryDirectory() as home:
+            _, text = self.drive(issues, home)
+            data = json.loads(text)
+            self.assertTrue(data["first_run"])
+            self.assertEqual(data["batch"], [])
+            self.assertEqual(data["skipped"], [1])
+            _, text = self.drive(issues, home)
+            self.assertEqual(json.loads(text)["skipped"], [])
 
     def test_later_run_caps_batch(self):
         old = datetime.now(timezone.utc) - timedelta(days=3)

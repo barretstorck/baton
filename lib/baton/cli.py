@@ -251,7 +251,7 @@ def cmd_triage(opts):
         return cliargs.fail("triage")
     cfg = _require_config()
     owner, _, repo = _repo_name().partition("/")
-    decision = triage.parse_decision(text)
+    decision = triage.parse_decision(text, repo=repo)
     print(triage.apply(cfg, run.run, opts.issue, decision, _maintainers(cfg),
                        scan.load_terms(), owner, repo))
     return 0
@@ -287,6 +287,7 @@ def _triage_queue():
         "first_run": first_run,
         "since": since.isoformat(),
         "batch": [item["number"] for item in batch],
+        "skipped": [i["number"] for i in triage.skipped(issues, cfg, since)] if first_run else [],
         "waiting": [item["number"] for item in waiting],
         "overdue": late["number"] if late else None,
         "stale": triage.stale(issues, cfg, now, block["stale_days"], maintainers),
