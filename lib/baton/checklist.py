@@ -273,6 +273,9 @@ _PATH_EXT = (".py", ".md", ".rs", ".toml", ".yml", ".yaml", ".json", ".sh", ".js
 _LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$")
 
 
+_REF_PATH = re.compile(r"^refs/[^\s:]+:[^\s:]+$")
+
+
 def _path_tokens(block):
     """(token, is_new) for each path-like token on the path lines of a task block."""
     for line in block["lines"][1:]:
@@ -283,6 +286,10 @@ def _path_tokens(block):
             if token.startswith("${CLAUDE_PLUGIN_ROOT}/"):
                 token = token[len("${CLAUDE_PLUGIN_ROOT}/"):]
             token = _LINE_SUFFIX.sub("", token)
+            if _REF_PATH.match(token):
+                yield token, bool(is_new)  # a file on a spike ref, kept as is
+                continue
+            token = token.split("#", 1)[0]  # a link anchor is not part of the path
             if not token:
                 continue
             if " " in token or "<" in token or ":" in token:
