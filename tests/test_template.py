@@ -430,6 +430,11 @@ class TemplateTest(unittest.TestCase):
         self.assertIn(DENIED_LINE, text)
         self.assertIn("Denied: none |", text)
 
+    def test_every_agent_holds_the_denied_command_rule(self):
+        for path in sorted((ROOT / "agents").glob("*.md")):
+            text = " ".join(path.read_text().split())
+            self.assertIn(DENIED_LINE, text, path.name)
+
     def test_docs_say_where_scratch_files_go(self):
         doc = " ".join((ROOT / "docs/scratch-files.md").read_text().split())
         for needle in ("`.baton-scratch/`", "baton-triager-<N>", "scratchpad"):
