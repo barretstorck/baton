@@ -84,7 +84,8 @@ class Forgejo:
         url = f"{self.url}/api/v1{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
-        headers = {"Authorization": f"token {self._token_for(role)}",
+        sent = self._token_for(role)
+        headers = {"Authorization": f"token {sent}",
                    "Accept": "application/json"}
         data = None
         if body is not None:
@@ -100,7 +101,8 @@ class Forgejo:
                     message = f": {found['message']}"
             except ValueError:
                 pass
-            raise ForgejoError(f"Forgejo {method} {path}: HTTP {status}{message}")
+            raise ForgejoError(identity.redact_token(
+                f"Forgejo {method} {path}: HTTP {status}{message}", sent))
         if raw:
             return text
         if not text.strip():
