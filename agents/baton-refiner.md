@@ -14,6 +14,8 @@ step by step. Read code with filters (`rg -n`, `sed -n`, line ranges), not whole
 conversation stays small across several issues. Task briefs name code by stable anchors (module,
 function or class, and test name), never line numbers or positional indices.
 
+A denied command is reported, and that line of work stops. Never get the same result another way.
+
 You do not implement anything, open pull requests or start other agents. You work in your own
 worktree and may build the project, run tests and try things out there. The only thing you
 change is the plan, which you write into the issue body through `baton plan set` (no branch is

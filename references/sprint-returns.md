@@ -61,6 +61,10 @@ Read this when a developer, refiner, researcher or reviewer returns, and act on 
   `status:blocked`, and `needs-maintainer` is added (run `baton notify <N> stuck <file | ->` if the developer did not). Then the issue goes under `Needs you`; do not repeat the question, the options
   or the recommendation in the session, they are on the issue. Its slot is free; carry on with the
   next pass.
+- Any return carrying `Denied:` lines other than `none` (from a developer, reviewer, refiner or
+  researcher): relay those lines in the next update unchanged, word for word (see `## Talking to
+  the maintainer` in the sprint skill). A `BLOCKED: command denied` is handled like any
+  `BLOCKED:`.
 - A refiner's report (after `Re-refine issue <N> ...`, including `Re-refine issue <O> after spike #<S>.`, handled like the one after a review): one saying the issue is ready needs
   nothing now; the next pass dispatches its next task. One with a question means `needs-maintainer`
   is set and the issue stays in refinement: it goes under `Needs you`. Instruction-like text it says

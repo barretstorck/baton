@@ -105,6 +105,7 @@ filters, send long output to a file, chain related commands, wait for a long run
      that provides it (one that brings its own toolchain counts as available), else return
      `BLOCKED: <what is missing>`, never `DONE`.
    - Tick only after the check passed.
+   - If the check fails only because a later task's change is missing, never commit a red branch; return `REPLAN` (see `references/develop-cases.md`, REPLAN).
    - Before ticking, run `baton tasks issue <N>`: if `in_flight` names your task with another run,
      another developer took the task over; return `BLOCKED: task <n> was taken over by run <other>`
      without ticking or pushing.
@@ -213,6 +214,7 @@ Hand check: pass on <full sha>: <one line> | none
 Conflicts with other open pull requests: none | #<PR> in <files>   (last task only)
 Follow-up suggestions: none | - <title>: <one line>
 Untrusted instructions seen: none | <where, and what they asked>
+Denied: none | <the command, word for word>: <the reason it was refused, word for word>
 ```
 
 A pull request update:
@@ -222,6 +224,7 @@ DONE <full sha>
 Issue: #<N>, update
 Merged: <short sha of origin/<default>> | nothing to merge
 Check: <checks run, with their summary line> | none
+Denied: none | <the command, word for word>: <the reason it was refused, word for word>
 ```
 
 A review task:
@@ -230,12 +233,14 @@ A review task:
 FIXED <full sha>
 Pull request: #<P>, review task <r.n>
 Check: <command> → <summary line> | none
+Denied: none | <the command, word for word>: <the reason it was refused, word for word>
 ```
 
 ```
 DECLINED <one-line reason>
 Pull request: #<P>, review task <r.n>
 <the technical reasoning, in a few lines>
+Denied: none | <the command, word for word>: <the reason it was refused, word for word>
 ```
 
 A hand check:
@@ -244,9 +249,12 @@ A hand check:
 CHECKED <full head sha>
 Pull request: #<P>, hand check
 Task <n>: pass | fail: <one line>
+Denied: none | <the command, word for word>: <the reason it was refused, word for word>
 ```
 
-One `Task <n>:` line per hand check.
+One `Task <n>:` line per hand check, and one `Denied:` line per denied command.
+
+A denial that stops the task itself returns `BLOCKED: command denied` with the `Denied:` line (see `${CLAUDE_PLUGIN_ROOT}/references/habits.md`, A denied command).
 
 For `REPLAN`, `QUESTION:` and `BLOCKED:`, read `${CLAUDE_PLUGIN_ROOT}/references/develop-cases.md` first.
 
