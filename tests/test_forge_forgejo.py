@@ -3,6 +3,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+import urllib.parse
 from unittest import mock
 
 from baton import identity
@@ -738,3 +739,55 @@ class NeutralReadsTest(unittest.TestCase):
         forge, _ = make({})
         with self.assertRaises(Unsupported):
             forge.run_log_failed(1)
+
+
+class PagingTest(unittest.TestCase):
+    """Forgejo endpoints that ignore limit/page, and items without an id."""
+
+    @staticmethod
+    def capped(replies, cap=5):
+        transport = FakeTransport(replies)
+
+        def call(method, url, headers, data):
+            if len(transport.calls) >= cap:
+                raise AssertionError(f"_paged sent more than {cap} requests")
+            return transport(method, url, headers, data)
+        forge = Forgejo("https://f.example/", "o", "r", token=TOKEN, transport=call)
+        return forge, transport
+
+    def test_paged_stops_when_endpoint_ignores_paging(self):
+        every = [{"id": n} for n in range(52)]
+        forge, t = self.capped({"GET /api/v1/l": (200, every)})
+        self.assertEqual(forge._paged("/l"), every)
+        self.assertEqual(len(t.calls), 1)
+
+    def test_paged_stops_on_repeated_full_page(self):
+        every = [{"id": n} for n in range(50)]
+        forge, t = self.capped({"GET /api/v1/l": (200, every)})
+        self.assertEqual(forge._paged("/l"), every)
+        self.assertEqual(len(t.calls), 2)
+
+    def test_paged_reads_every_page_of_items_without_id(self):
+        page = lambda start, n: [{"filename": f"f{i}"} for i in range(start, start + n)]
+        forge, t = self.capped({"GET /api/v1/l?limit=50&page=1": (200, page(0, 50)),
+                                "GET /api/v1/l?limit=50&page=2": (200, page(50, 50)),
+                                "GET /api/v1/l?limit=50&page=3": (200, page(100, 3))})
+        self.assertEqual(forge._paged("/l"), page(0, 103))
+        self.assertEqual(len(t.calls), 3)
+
+    def test_paged_page_cap_raises(self):
+        def endless(method, url, headers, data):
+            page = int(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["page"][0])
+            body = [{"id": page * 50 + n} for n in range(50)]
+            return 200, {}, json.dumps(body).encode()
+        forge = Forgejo("https://f.example/", "o", "r", token=TOKEN, transport=endless)
+        with mock.patch("baton.forge.forgejo.MAX_PAGES", 3):
+            with self.assertRaises(ForgejoError) as ctx:
+                forge._paged("/l")
+        self.assertIn("/l", str(ctx.exception))
+
+    def test_null_pull_request_is_plain_issue(self):
+        forge, _ = make({"GET /api/v1/repos/o/r/issues/4": (200, {"number": 4, "pull_request": None}),
+                         "GET /api/v1/repos/o/r/issues/5": (200, {"number": 5, "pull_request": {"merged": False}})})
+        self.assertTrue(forge._is_plain_issue(4))
+        self.assertFalse(forge._is_plain_issue(5))
