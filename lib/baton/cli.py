@@ -5,7 +5,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
-from . import branches, cliargs, budget, checklist, clean, comment, compact, config, doctor, forge, gate, githooks, identity, inflight, issue, labels, merge, orchestrator, planfile, publish, questions, review, run, sandbox, scan, sprint, state, triage, usage, verify
+from . import branches, cliargs, budget, checklist, clean, comment, compact, config, doctor, forge, gate, githooks, identity, inflight, issue, labels, merge, planfile, publish, questions, review, run, sandbox, scan, sprint, state, triage, usage, verify
 
 
 @cliargs.command("config")
@@ -523,15 +523,6 @@ def _tick_pr(opts, cfg):
     return review.tick_review(run.run, opts.number, _trusted(cfg), opts.task)
 
 
-@cliargs.command("orchestrator-agent")
-def cmd_orchestrator_agent(opts):
-    found = orchestrator.find_agent(opts.dir, os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
-    if not found:
-        return 1
-    print(found)
-    return 0
-
-
 def _task_post(opts, cfg, body, prefix=""):
     try:
         url = comment.post(cfg, run.run, "issue", opts.number, "developer", "status", body,
@@ -1018,7 +1009,6 @@ COMMANDS = {
     "tasks": cmd_tasks,
     "triage": cmd_triage,
     "usage": cmd_usage,
-    "orchestrator-agent": cmd_orchestrator_agent,
     "verify": cmd_verify,
 }
 
