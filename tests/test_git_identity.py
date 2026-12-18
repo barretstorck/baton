@@ -211,5 +211,51 @@ class Tier0OriginTest(unittest.TestCase):
                 self.assertEqual(runner.calls[-1], ["git", "push", "--", "origin", "HEAD:refs/heads/b"])
 
 
+class Tier0ForgeOriginTest(unittest.TestCase):
+    """#455: at tier 0 a Forgejo or GitLab origin is checked against the resolved forge."""
+
+    def setUp(self):
+        identity.use(lambda: None)
+        self.addCleanup(identity.use, None)
+
+    def push(self, url, repo_json=REPO, found=None):
+        runner = FakeRunner({"gh repo view": repo_json, "git remote get-url": url + "\n"})
+        with mock.patch.object(cli.run, "run", runner), \
+                mock.patch.object(cli.config, "load", return_value=None), \
+                mock.patch.object(cli.forge, "detect", return_value=None):
+            if found is None:
+                code, _, err = call(cli.cmd_push, ["HEAD:refs/heads/b"])
+            else:
+                with mock.patch.object(cli.forge, "resolve", return_value=found) as resolve:
+                    code, _, err = call(cli.cmd_push, ["HEAD:refs/heads/b"])
+                resolve.assert_called_once_with(url, None)
+        return code, err, runner
+
+    def test_forgejo_origin_pushes(self):
+        found = {"kind": "forgejo", "url": "https://f.example", "owner": "O", "repo": "R"}
+        code, err, runner = self.push("https://f.example/O/R.git", found=found)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(runner.calls[-1], ["git", "push", "--", "origin", "HEAD:refs/heads/b"])
+
+    def test_gitlab_nested_origin_pushes(self):
+        repo_json = '{"nameWithOwner": "g/sub/r", "defaultBranchRef": {"name": "main"}}'
+        code, err, runner = self.push("git" + AT + "gitlab.com:g/sub/r.git", repo_json=repo_json)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(runner.calls[-1], ["git", "push", "--", "origin", "HEAD:refs/heads/b"])
+
+    def test_forgejo_origin_of_another_repository_is_refused(self):
+        found = {"kind": "forgejo", "url": "https://f.example", "owner": "fork", "repo": "r"}
+        code, err, runner = self.push("https://f.example/fork/r.git", found=found)
+        self.assertEqual(code, 1)
+        self.assertIn("refused HEAD:refs/heads/b: origin is fork/r, not o/r", err)
+        self.assertFalse(any("push" in c for c in runner.calls))
+
+    def test_unresolvable_origin_keeps_github_message(self):
+        code, err, runner = self.push("https://unknown.example/o/r.git")
+        self.assertEqual(code, 1)
+        self.assertIn("origin is not a GitHub repository", err)
+        self.assertFalse(any("push" in c for c in runner.calls))
+
+
 if __name__ == "__main__":
     unittest.main()
