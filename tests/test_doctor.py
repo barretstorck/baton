@@ -159,24 +159,32 @@ class ForgejoProbeTest(unittest.TestCase):
 
         def get(url, headers):
             seen.append(url)
-            return {"version": "13.0.5+gitea-1.22.0"}
-        lines, ok = doctor.forgejo_lines("https://f.example/", get)
+            return 200, {}, b'{"version": "13.0.5+gitea-1.22.0"}'
+        lines, ok = doctor.forgejo_lines("https://f.example/", None, get)
         self.assertTrue(ok)
         self.assertEqual(lines, ["forge: ok (Forgejo 13.0.5+gitea-1.22.0)"])
         self.assertEqual(seen, ["https://f.example/api/forgejo/v1/version"])
 
     def test_http_404(self):
-        def get(url, headers):
-            raise identity.IdentityError("request failed: HTTP 404")
-        lines, ok = doctor.forgejo_lines("https://f.example", get)
+        lines, ok = doctor.forgejo_lines("https://f.example", None, lambda u, h: (404, {}, b""))
         self.assertFalse(ok)
         self.assertIn("forge: FAIL: forge.url does not answer /api/forgejo/v1/version", lines[0])
         self.assertIn("HTTP 404", lines[0])
 
     def test_missing_version(self):
-        lines, ok = doctor.forgejo_lines("https://f.example", lambda u, h: {"x": 1})
+        lines, ok = doctor.forgejo_lines("https://f.example", None, lambda u, h: (200, {}, b'{"x": 1}'))
         self.assertFalse(ok)
         self.assertTrue(lines[0].startswith("forge: FAIL: "))
+
+    def test_unreachable(self):
+        lines, ok = doctor.forgejo_lines("https://f.example", None, lambda u, h: (None, {}, b""))
+        self.assertFalse(ok)
+        self.assertIn("request failed", lines[0])
+
+    def test_default_get_does_not_follow_redirects(self):
+        import inspect
+        default = inspect.signature(doctor.forgejo_lines).parameters["get"].default
+        self.assertIs(default, doctor.http_get)
 
     def test_token_sent_on_probe(self):
         seen = []
