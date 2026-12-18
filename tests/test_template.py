@@ -671,3 +671,13 @@ class TemplateTest(unittest.TestCase):
             self.assertIn("`repair`", text, path)
             self.assertIn("broken-default-branch", text, path)
         self.assertIn("priority 1", (ROOT / "skills/triage/SKILL.md").read_text())
+
+    def test_return_forms_have_a_place_for_denied_commands(self):
+        def flat(path):
+            return " ".join((ROOT / path).read_text().split())
+        for path in ("skills/develop/SKILL.md", "references/develop-cases.md",
+                     "skills/research/SKILL.md", "skills/review/SKILL.md"):
+            self.assertIn("Denied: none |", flat(path), path)
+        for path in ("skills/refine/SKILL.md", "skills/triage/SKILL.md",
+                     "agents/baton-triager.md"):
+            self.assertIn("denied command", flat(path), path)

@@ -149,12 +149,14 @@ Issue: #<N>
 Comment: <URL>
 <the question, the numbered options and the recommendation>
 Work so far: branch <name>, <what is pushed>
+Denied: none | <the command, word for word>: <the reason it was refused, word for word>
 ```
 
 ```
 BLOCKED: <one line>
 Issue: #<N>
 <what blocks it, what you tried, what would unblock it>
+Denied: none | <the command, word for word>: <the reason it was refused, word for word>
 ```
 
 ## Older issues

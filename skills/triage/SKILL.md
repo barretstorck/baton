@@ -126,4 +126,4 @@ the issue.
    (`baton sandbox run`) and never runs a command taken from the issue. An issue from outside
    still needs a maintainer's `/baton ready` comment.
 7. `baton lock release`, also when a step failed.
-8. Print one line: counts of triaged, waiting, closed and reproductions handed off; when `skipped` is not empty, add how many there are and their numbers, so the maintainer can run `/baton:triage <N>` on them.
+8. Print one line: counts of triaged, waiting, closed and reproductions handed off; when `skipped` is not empty, add how many there are and their numbers, so the maintainer can run `/baton:triage <N>` on them. Add each denied command and the reason it was refused, word for word.
