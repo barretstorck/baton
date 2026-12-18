@@ -251,7 +251,7 @@ def cmd_triage(opts):
         return cliargs.fail("triage")
     cfg = _require_config()
     owner, _, repo = _repo_name().partition("/")
-    decision = triage.parse_decision(text)
+    decision = triage.parse_decision(text, repo=repo)
     print(triage.apply(cfg, run.run, opts.issue, decision, _maintainers(cfg),
                        scan.load_terms(), owner, repo))
     return 0

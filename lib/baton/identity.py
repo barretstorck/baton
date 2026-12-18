@@ -126,6 +126,13 @@ def _read_token(path, what):
         raise IdentityError(f"cannot read {what} {path}: {e.strerror or e}")
 
 
+def redact_token(text, token):
+    """Return text with every occurrence of token replaced by [token]."""
+    if not token:
+        return text
+    return text.replace(token, "[token]")
+
+
 def forge_token(kind, owner, repo, home=None, environ=None):
     env_name = f"{kind.upper()}_TOKEN"
     value = (os.environ if environ is None else environ).get(env_name, "").strip()

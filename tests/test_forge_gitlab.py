@@ -21,6 +21,31 @@ def make(replies=None, token=TOKEN, owner="o"):
 
 
 class TransportTest(unittest.TestCase):
+    def test_error_message_hides_token(self):
+        forge, _ = make({"GET /api/v4/x": (401, {"message": f"401 Unauthorized {TOKEN}"})})
+        with self.assertRaises(GitLabError) as ctx:
+            forge._request("GET", "/x")
+        self.assertEqual(str(ctx.exception), "GitLab GET /x: HTTP 401: 401 Unauthorized [token]")
+        self.assertEqual(ctx.exception.status, 401)
+
+    def test_structured_message_hides_token(self):
+        forge, _ = make({"GET /api/v4/x": (400, {"message": {"token": [TOKEN]}})})
+        with self.assertRaises(GitLabError) as ctx:
+            forge._request("GET", "/x")
+        self.assertEqual(str(ctx.exception), 'GitLab GET /x: HTTP 400: {"token": ["[token]"]}')
+
+    def test_explicit_token_is_hidden(self):
+        forge, _ = make({"GET /api/v4/x": (401, {"error": "invalid_token other-s3cret"})})
+        with self.assertRaises(GitLabError) as ctx:
+            forge._request("GET", "/x", token="other-s3cret")
+        self.assertEqual(str(ctx.exception), "GitLab GET /x: HTTP 401: invalid_token [token]")
+
+    def test_error_message_without_token_unchanged(self):
+        forge, _ = make({"GET /api/v4/x": (403, {"message": "403 Forbidden"})})
+        with self.assertRaises(GitLabError) as ctx:
+            forge._request("GET", "/x")
+        self.assertEqual(str(ctx.exception), "GitLab GET /x: HTTP 403: 403 Forbidden")
+
     def test_token_in_header_not_url(self):
         forge, t = make({"GET /api/v4/x": (200, {"a": 1})})
         self.assertEqual(forge._request("GET", "/x", params={"q": "1"}), {"a": 1})

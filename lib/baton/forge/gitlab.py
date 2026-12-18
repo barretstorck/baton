@@ -90,7 +90,8 @@ class GitLab:
         url = f"{self.url}/api/v4{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
-        headers = {"PRIVATE-TOKEN": token or self._token_for(role), "Accept": "application/json"}
+        sent = token or self._token_for(role)
+        headers = {"PRIVATE-TOKEN": sent, "Accept": "application/json"}
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -109,7 +110,8 @@ class GitLab:
                         message = f": {detail}"
             except ValueError:
                 pass
-            raise GitLabError(f"GitLab {method} {path}: HTTP {status}{message}", status=status)
+            raise GitLabError(identity.redact_token(
+                f"GitLab {method} {path}: HTTP {status}{message}", sent), status=status)
         if raw:
             return text
         if not text.strip():

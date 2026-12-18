@@ -20,6 +20,20 @@ def make(replies=None, token=TOKEN):
 
 
 class TransportTest(unittest.TestCase):
+    def test_error_message_hides_token(self):
+        forge, _ = make({"GET /api/v1/x": (401, {"message": f"token is invalid: {TOKEN} (sent {TOKEN})"})})
+        with self.assertRaises(ForgejoError) as ctx:
+            forge._request("GET", "/x")
+        self.assertEqual(str(ctx.exception),
+                         "Forgejo GET /x: HTTP 401: token is invalid: [token] (sent [token])")
+
+    def test_error_message_without_token_unchanged(self):
+        forge, _ = make({"GET /api/v1/x": (403, {"message": "token does not have scope write:issue"})})
+        with self.assertRaises(ForgejoError) as ctx:
+            forge._request("GET", "/x")
+        self.assertEqual(str(ctx.exception),
+                         "Forgejo GET /x: HTTP 403: token does not have scope write:issue")
+
     def test_token_in_header_not_url(self):
         forge, t = make({"GET /api/v1/x": (200, {"a": 1})})
         self.assertEqual(forge._request("GET", "/x", params={"q": "1"}), {"a": 1})
