@@ -99,6 +99,33 @@ class VerifyRunTest(unittest.TestCase):
                             execute=self.fake(status), now=self.now, home=self.home)
         return out, runner
 
+    def reading(self, status_reply, loadavg):
+        runner = FakeRunner({
+            "gh pr view": json.dumps({"headRefOid": SHA}),
+            "git -C /w rev-parse HEAD": SHA + "\n",
+            "git -C /w status --porcelain --ignored": status_reply,
+            "git -C /w status": "",
+        })
+        verify.verify(self.cfg, runner, 7, "/w", "o", "r", execute=self.fake(0),
+                      now=self.now, home=self.home, loadavg=loadavg)
+        return verify.latest_result("o", "r", 7, SHA, home=self.home)
+
+    def test_records_load_and_fresh_worktree(self):
+        got = self.reading("!! .baton-scratch/\n", lambda: (1.5, 1.0, 0.5))
+        self.assertEqual((got["load"], got["worktree_state"]), (1.5, "fresh"))
+
+    def test_records_reused_worktree(self):
+        got = self.reading("!! build/\n", lambda: (1.5, 1.0, 0.5))
+        self.assertEqual(got["worktree_state"], "reused")
+
+    def test_load_unavailable(self):
+        def nothing():
+            raise OSError("no load")
+        got = self.reading("", nothing)
+        self.assertNotIn("load", got)
+        out, _ = self.run_verify(0)
+        self.assertIn("worktree_state", out)
+
     def test_green(self):
         out, _ = self.run_verify(0)
         self.assertEqual((out["result"], out["exit"], out["commit"]), ("green", 0, SHA))
