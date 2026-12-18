@@ -112,6 +112,16 @@ class ParseTests(unittest.TestCase):
         refused(self, "support", "priority", priority=2)
         refused(self, "spike", "severity", severity=2)
 
+    def test_repair(self):
+        data = dict(valid("bug"), repair=True)
+        self.assertIs(triage.parse_decision(json.dumps(data))["repair"], True)
+        self.assertIsNone(triage.parse_decision(json.dumps(valid("bug")))["repair"])
+        refused(self, "bug", "repair must be true or false", repair="yes")
+        refused(self, "bug", "repair must be true or false", repair=1)
+        for category in ("feature", "maintenance", "spike", "spam"):
+            refused(self, category, "repair applies to bugs only", repair=True)
+        refused(self, "feature", "repair applies to bugs only", repair=False)
+
     def test_comment(self):
         refused(self, "support", "comment", comment=KeyError)
         refused(self, "unclear", "comment", comment="  ")
