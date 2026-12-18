@@ -244,8 +244,9 @@ class NotifyTest(unittest.TestCase):
 
     def test_second_call_for_the_same_cause_does_nothing(self):
         marked = c("a", "<!-- baton:orchestrator:status -->\n**x**\n\n<!-- baton:notify:stuck -->\n@a", 1)
-        runner = self.runner([marked])
-        self.assertIsNone(self.notify(runner))
+        runner = FakeRunner({"gh issue view 7 --json comments": json.dumps(
+            {"comments": [marked], "labels": [{"name": "needs-maintainer"}]})})
+        self.assertEqual(self.notify(runner), comment.ALREADY_NOTIFIED)
         self.assertFalse([x for x in runner.lines() if x.startswith(("gh issue edit", "gh issue comment"))])
         self.assertTrue(comment.notified([marked], "stuck", ["a", "b"]))
         self.assertFalse(comment.notified([marked], "approval", ["a", "b"]))
@@ -274,7 +275,7 @@ class NotifyTest(unittest.TestCase):
         runner = self.runner([marked])
         result = comment.notify(cfg(), runner, 7, "stuck", "Stuck.", ["a", "b"], [],
                                 bots={"baton[bot]"})
-        self.assertIsNone(result)
+        self.assertEqual(result, comment.ALREADY_LABELLED)
 
     def test_marker_without_status_header_does_not_count(self):
         bare = c("a", "hello\n<!-- baton:notify:stuck -->", 1)
@@ -303,7 +304,7 @@ class NotifyTest(unittest.TestCase):
 
 
 class NotifyCliTest(unittest.TestCase):
-    def _run(self, args, issues=None, comments=None):
+    def _run(self, args, issues=None, comments=None, labels=None):
         import io
         from unittest import mock
         from baton import cli
@@ -314,7 +315,7 @@ class NotifyCliTest(unittest.TestCase):
             if cmd[:3] == ["gh", "issue", "list"]:
                 return json.dumps(issues or [])
             if cmd[:3] == ["gh", "issue", "view"]:
-                return json.dumps({"comments": comments or []})
+                return json.dumps({"comments": comments or [], "labels": labels or []})
             if cmd[:3] == ["gh", "issue", "comment"]:
                 return "https://x/1#c"
             return ""
@@ -356,6 +357,9 @@ class NotifyCliTest(unittest.TestCase):
             marked = [{"author": {"login": "me"}, "body": comment.compose(
             "orchestrator", "status", "<!-- baton:notify:stuck -->")}]
             code, out, _, _ = self._run(["notify", "5", "stuck", f.name], comments=marked)
+            self.assertEqual((code, out.strip()), (0, "already notified; labelled"))
+            code, out, _, _ = self._run(["notify", "5", "stuck", f.name], comments=marked,
+                                        labels=[{"name": "needs-maintainer"}])
             self.assertEqual((code, out.strip()), (0, "already notified"))
 
     def test_rules_once(self):
@@ -365,4 +369,7 @@ class NotifyCliTest(unittest.TestCase):
         marked = [{"author": {"login": "me"}, "body": comment.compose(
             "orchestrator", "status", "<!-- baton:notify:rule -->")}]
         code, out, _, _ = self._run(["notify", "--rules"], issues=issues, comments=marked)
+        self.assertEqual(out.strip(), "#7 already notified; labelled")
+        code, out, _, _ = self._run(["notify", "--rules"], issues=issues, comments=marked,
+                                    labels=[{"name": "needs-maintainer"}])
         self.assertEqual(out.strip(), "#7 already notified")

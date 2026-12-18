@@ -254,8 +254,8 @@ def apply(cfg, runner, number, decision, maintainers, terms, owner, repo):
                                 decision.get("comment") or UNSURE_TEXT,
                                 maintainers, terms,
                                 bots=identity.bot_logins())
-        if url is None:
-            return f"#{number}: already notified"
+        if url in (commentmod.ALREADY_NOTIFIED, commentmod.ALREADY_LABELLED):
+            return f"#{number}: {url}"
         return f"notified the maintainers about #{number}"
     return _apply_real(cfg, runner, number, decision, issue, maintainers)
 
