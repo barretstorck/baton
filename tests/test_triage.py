@@ -112,6 +112,16 @@ class ParseTests(unittest.TestCase):
         refused(self, "support", "priority", priority=2)
         refused(self, "spike", "severity", severity=2)
 
+    def test_repair(self):
+        data = dict(valid("bug"), repair=True)
+        self.assertIs(triage.parse_decision(json.dumps(data))["repair"], True)
+        self.assertIsNone(triage.parse_decision(json.dumps(valid("bug")))["repair"])
+        refused(self, "bug", "repair must be true or false", repair="yes")
+        refused(self, "bug", "repair must be true or false", repair=1)
+        for category in ("feature", "maintenance", "spike", "spam"):
+            refused(self, category, "repair applies to bugs only", repair=True)
+        refused(self, "feature", "repair applies to bugs only", repair=False)
+
     def test_comment(self):
         refused(self, "support", "comment", comment=KeyError)
         refused(self, "unclear", "comment", comment="  ")
@@ -387,6 +397,28 @@ class ApplyTests(unittest.TestCase):
         self.assertIn("bug", line)
         import os
         self.assertFalse(os.path.exists(bodies[0][0]))
+
+    def test_bug_repair_adds_label_and_priority_one(self):
+        data = dict(valid("bug"), priority=3, severity=2, repair=True)
+        runner, _, line = self.real(data)
+        lines = runner.lines()
+        typ = [c for c in lines if c.startswith("gh issue edit 5 --add-label type:bug")]
+        self.assertEqual(len(typ), 1)
+        self.assertIn("--add-label broken-default-branch", typ[0])
+        self.assertTrue([c for c in lines if "--add-label priority:1" in c])
+        self.assertFalse([c for c in lines if "--add-label priority:3" in c])
+        self.assertTrue([c for c in lines if "--add-label severity:2" in c])
+        self.assertIn("repair", line)
+
+    def test_bug_repair_without_priority(self):
+        runner, _, _ = self.real(dict(valid("bug"), repair=True))
+        self.assertTrue([c for c in runner.lines() if "--add-label priority:1" in c])
+
+    def test_bug_repair_false_adds_nothing(self):
+        runner, _, _ = self.real(dict(valid("bug"), priority=2, repair=False))
+        lines = runner.lines()
+        self.assertFalse([c for c in lines if "broken-default-branch" in c])
+        self.assertTrue([c for c in lines if "--add-label priority:2" in c])
 
     def test_maintainer_has_no_origin(self):
         _, bodies, _ = self.real(valid("feature"), author="boss")

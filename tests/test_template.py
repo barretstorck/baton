@@ -651,3 +651,10 @@ class TemplateTest(unittest.TestCase):
             self.assertIn("Bumps: <name>", read(path))
         for path in ("references/sprint-dispatch.md", "skills/sprint/SKILL.md", "README.md"):
             self.assertIn("bump_conflicts", read(path))
+
+    def test_triage_skill_covers_repair(self):
+        for path in ("skills/triage/SKILL.md", "references/commands-triager.md", "README.md"):
+            text = (ROOT / path).read_text()
+            self.assertIn("`repair`", text, path)
+            self.assertIn("broken-default-branch", text, path)
+        self.assertIn("priority 1", (ROOT / "skills/triage/SKILL.md").read_text())
