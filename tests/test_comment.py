@@ -250,6 +250,17 @@ class NotifyTest(unittest.TestCase):
         self.assertTrue(comment.notified([marked], "stuck", ["a", "b"]))
         self.assertFalse(comment.notified([marked], "approval", ["a", "b"]))
 
+    def test_already_notified_without_label_adds_label_only(self):
+        marked = c("a", "<!-- baton:orchestrator:status -->\n**x**\n\n<!-- baton:notify:stuck -->\n@a", 1)
+        runner = FakeRunner({
+            "gh issue view 7 --json comments": json.dumps({"comments": [marked], "labels": []}),
+            "gh issue comment": "https://example.com/c/9\n"})
+        result = self.notify(runner)
+        lines = runner.lines()
+        self.assertIn("gh issue edit 7 --add-label needs-maintainer", lines)
+        self.assertFalse([x for x in lines if x.startswith("gh issue comment")])
+        self.assertEqual(result, comment.ALREADY_LABELLED)
+
     def test_outside_marker_comment_does_not_suppress(self):
         forged = c("mallory", comment.compose(
             "orchestrator", "status", "<!-- baton:notify:stuck -->\n@a"), 1)
