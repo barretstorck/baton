@@ -563,6 +563,18 @@ class ReplaceTokenFileTest(unittest.TestCase):
         self.assertEqual(self.path.read_text(), "old\n")
 
 
+class RedactTokenTest(unittest.TestCase):
+    def test_replaces_every_occurrence(self):
+        self.assertEqual(identity.redact_token("a s3cret b s3cret", "s3cret"), "a [token] b [token]")
+
+    def test_text_without_token_unchanged(self):
+        self.assertEqual(identity.redact_token("nothing here", "s3cret"), "nothing here")
+
+    def test_empty_or_none_token_unchanged(self):
+        self.assertEqual(identity.redact_token("abc", None), "abc")
+        self.assertEqual(identity.redact_token("abc", ""), "abc")
+
+
 if __name__ == "__main__":
     unittest.main()
 
