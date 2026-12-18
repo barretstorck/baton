@@ -105,6 +105,7 @@ filters, send long output to a file, chain related commands, wait for a long run
      that provides it (one that brings its own toolchain counts as available), else return
      `BLOCKED: <what is missing>`, never `DONE`.
    - Tick only after the check passed.
+   - If the check fails only because a later task's change is missing, never commit a red branch; return `REPLAN` (see `references/develop-cases.md`, REPLAN).
    - Before ticking, run `baton tasks issue <N>`: if `in_flight` names your task with another run,
      another developer took the task over; return `BLOCKED: task <n> was taken over by run <other>`
      without ticking or pushing.

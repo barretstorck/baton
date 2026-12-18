@@ -48,7 +48,7 @@ handled by "Re-refining after a spike" below, then step 4 onward.
 | Verification | present, not empty (in the plan's Verification sub-section; in the issue for a spike) | A command that actually exists in the repository |
 | Type label | one `type:` label | Correct type |
 | Size | none | One outcome; a developer can finish it in one pull request |
-| `## Developer Plan` (not for spikes) | in the body: `Written against:`, Verification sub-section and tasks numbered 1, 2, 3 in the details layout | Each task is one unit of work with its own check (a task that deletes or moves a module, or adds a public name to a package `__init__`, checks with the whole `verify` command); the briefs name exact files, signatures, functions, classes and tests, never line numbers or positional indices; tasks run in order |
+| `## Developer Plan` (not for spikes) | in the body: `Written against:`, Verification sub-section and tasks numbered 1, 2, 3 in the details layout | Each task is one unit of work with its own check (a task that deletes or moves a module, or adds a public name to a package `__init__`, checks with the whole `verify` command); the briefs name exact files, signatures, functions, classes and tests, never line numbers or positional indices; tasks run in order; each task's Check passes with only the earlier tasks done (every commit stays green) |
 
 The issue template is `${CLAUDE_PLUGIN_ROOT}/templates/issue.md`; the plan template is
 `${CLAUDE_PLUGIN_ROOT}/templates/plan.md`. The plan is the `## Developer Plan` section of the
@@ -125,6 +125,10 @@ issue body, written by `baton plan set`.
    - `Written against: <full sha>` from `git rev-parse origin/<default>`.
    - One task per unit of work that has its own check. In order: a task may use only what
      earlier tasks provide. There is no limit on the number of tasks.
+   - Every task's commit keeps the default verification green: the tests, and the size or limit
+     checks the brief names. When a change needs a preparatory change, the preparatory task comes
+     first. A task whose Check cannot pass with only the tasks before it done is merged with the
+     task it depends on, or reordered.
    - Each task is a checkbox line followed by an indented details block holding its brief:
 
          - [ ] Task 1: <title>
@@ -209,7 +213,9 @@ issue body, written by `baton plan set`.
      partial body. Afterwards read the issue back and check nothing was lost, including the
      `## Developer Plan` section.
 
-6. **Check.** Run `baton ready-check <N>`, then go through the judgment column yourself.
+6. **Check.** Run `baton ready-check <N>`, then go through the judgment column yourself. Walk the tasks in
+   order and confirm each task's Check can pass with only the tasks before it done; merge or
+   reorder any that cannot.
 
 7. **Set the outcome.**
    - Ready, and `refine.may_mark_ready` is true in `baton config`, and `ready-check` did not

@@ -67,6 +67,18 @@ class TemplateTest(unittest.TestCase):
         self.assertIn("- Result:", refine)
         self.assertIn("changes no code", refine)
 
+    def test_refine_skill_keeps_every_commit_green(self):
+        refine = " ".join((ROOT / "skills" / "refine" / "SKILL.md").read_text().split())
+        self.assertIn("preparatory task comes first", refine)
+        self.assertIn("only the tasks before it", refine)
+
+    def test_develop_replans_when_check_needs_later_task(self):
+        cases = " ".join((ROOT / "references" / "develop-cases.md").read_text().split())
+        self.assertIn("later task", cases)
+        self.assertIn("leaves the branch red", cases)
+        develop = " ".join((ROOT / "skills" / "develop" / "SKILL.md").read_text().split())
+        self.assertIn("later task", develop)
+
     def test_plan_has_facts_line_for_documentation_tasks(self):
         text = (ROOT / "templates" / "plan.md").read_text()
         self.assertLess(text.index("  - Result:"), text.index("  - Facts:"))
