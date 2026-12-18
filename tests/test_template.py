@@ -570,13 +570,16 @@ class TemplateTest(unittest.TestCase):
                 if "gh issue view" in line:
                     self.assertIn("baton issue read", line, name)
 
-    def test_scheduling_doc_names_orchestrator_subagent(self):
+    def test_scheduling_doc_runs_sprint_in_session(self):
         text = (ROOT / "docs" / "scheduling.md").read_text()
-        for phrase in ("baton-orchestrator", "CLAUDE_CODE_FORK_SUBAGENT",
+        self.assertNotIn("baton-orchestrator", text)
+        for phrase in ("CLAUDE_CODE_FORK_SUBAGENT",
                        "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0"):
             self.assertIn(phrase, text)
-        self.assertIn("in the background", text)
-        self.assertNotIn("in the foreground", text)
+        readme = (ROOT / "README.md").read_text()
+        for phrase in ("baton-orchestrator", "orchestrator agent",
+                       "parent session"):
+            self.assertNotIn(phrase, readme)
 
     def test_sprint_skill_verifies_merge_first(self):
         text = " ".join(sprint_text().split())
