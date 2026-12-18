@@ -681,3 +681,5 @@ class TemplateTest(unittest.TestCase):
         for path in ("skills/refine/SKILL.md", "skills/triage/SKILL.md",
                      "agents/baton-triager.md"):
             self.assertIn("denied command", flat(path), path)
+        for path in ("references/sprint-returns.md", "skills/sprint/SKILL.md"):
+            self.assertIn("Denied", flat(path), path)
