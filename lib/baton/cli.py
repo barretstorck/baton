@@ -658,7 +658,7 @@ def _notify_rules():
                                  "This issue matches a notify rule in the brief.",
                                  _maintainers(cfg), scan.load_terms(),
                                  bots=_bots())
-            print(f"#{number} {url or 'already notified'}")
+            print(f"#{number} {url}")
     except comment.CommentError as error:
         print(f"baton: {error}", file=sys.stderr)
         return 1
@@ -680,7 +680,7 @@ def cmd_notify(opts):
     except comment.CommentError as error:
         print(f"baton: {error}", file=sys.stderr)
         return 1
-    print(url or "already notified")
+    print(url)
     return 0
 
 
