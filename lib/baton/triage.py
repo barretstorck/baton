@@ -39,7 +39,7 @@ def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _field_problems(name, value):
+def _field_problems(name, value, repo=None):
     if not isinstance(value, str) or not value.strip():
         return [f"summary.{name} must be a non-empty string"]
     problems = []
@@ -55,12 +55,13 @@ def _field_problems(name, value):
     stripped = value.strip()
     if stripped.startswith("$") or stripped.startswith("#!"):
         problems.append(f"summary.{name} starts like a command line")
-    if stripped.split()[0].lower() in SHELL_WORDS:
+    first = stripped.split()[0].lower()
+    if first in SHELL_WORDS and first != (repo or "").lower():
         problems.append(f"summary.{name} starts with a shell command")
     return problems
 
 
-def _summary_problems(summary, category):
+def _summary_problems(summary, category, repo=None):
     if not isinstance(summary, dict):
         return [f"summary must have exactly the keys {list(SUMMARY_KEYS)}"]
     problems = []
@@ -68,13 +69,13 @@ def _summary_problems(summary, category):
         problems.append(f"summary must have exactly the keys {list(SUMMARY_KEYS)}")
     for name in SUMMARY_KEYS:
         if name in summary:
-            problems.extend(_field_problems(name, summary[name]))
+            problems.extend(_field_problems(name, summary[name], repo))
     if "type" in summary and summary["type"] != category:
         problems.append("summary.type must equal category")
     return problems
 
 
-def parse_decision(text):
+def parse_decision(text, repo=None):
     try:
         data = json.loads(text)
     except ValueError as exc:
@@ -122,7 +123,7 @@ def parse_decision(text):
             if decision["summary"] is None:
                 problems.append(f"summary is required for {category}")
             else:
-                problems.extend(_summary_problems(decision["summary"], category))
+                problems.extend(_summary_problems(decision["summary"], category, repo))
         elif decision["summary"] is not None:
             problems.append(f"summary is not used for {category}")
     if len(problems) == 1:
