@@ -287,6 +287,8 @@ def _triage_queue():
         "first_run": first_run,
         "since": since.isoformat(),
         "batch": [item["number"] for item in batch],
+        "skipped": ([item["number"] for item in triage.skipped(issues, cfg, since)]
+                    if first_run else []),
         "waiting": [item["number"] for item in waiting],
         "overdue": late["number"] if late else None,
         "stale": triage.stale(issues, cfg, now, block["stale_days"], maintainers),

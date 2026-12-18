@@ -321,13 +321,27 @@ def resolve_since(cfg, owner, repo, now, home=None):
     return now, True
 
 
+def _untriaged(issues, cfg):
+    """Open issues that carry none of the labels triage skips."""
+    skip = set(cfg.status_labels()) | {cfg.label(name) for name in HANDLED}
+    return [item for item in issues
+            if item.get("state") == "OPEN" and not _names(item) & skip]
+
+
+def _oldest_first(found):
+    return sorted(found, key=lambda item: (_parse(item["createdAt"]), item["number"]))
+
+
 def pending(issues, cfg, since):
     """Open issues created after `since` that triage has not acted on, oldest first."""
-    skip = set(cfg.status_labels()) | {cfg.label(name) for name in HANDLED}
-    found = [item for item in issues
-             if item.get("state") == "OPEN" and _parse(item["createdAt"]) > since
-             and not _names(item) & skip]
-    return sorted(found, key=lambda item: (_parse(item["createdAt"]), item["number"]))
+    return _oldest_first(item for item in _untriaged(issues, cfg)
+                         if _parse(item["createdAt"]) > since)
+
+
+def skipped(issues, cfg, since):
+    """Untriaged open issues created at or before `since`, oldest first."""
+    return _oldest_first(item for item in _untriaged(issues, cfg)
+                         if _parse(item["createdAt"]) <= since)
 
 
 def split_batch(pending_issues, max_per_run):

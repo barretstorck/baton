@@ -489,6 +489,17 @@ class SelectionTests(unittest.TestCase):
         got = [i["number"] for i in triage.pending(issues, cfg, since)]
         self.assertEqual(got, [3, 9, 14])
 
+    def test_skipped_lists_older_untriaged(self):
+        cfg = make_cfg()
+        since = NOW - timedelta(days=2)
+        issues = [item(1, {"days": 3}), item(2, {"days": 5}), item(3, {"hours": 1}),
+                  item(4, {"days": 3}, state="CLOSED"),
+                  item(5, {"days": 3}, labels=["status:in-dev"]),
+                  item(6, {"days": 3}, labels=["closed:spam"]),
+                  item(7, {"days": 3}, labels=["awaiting-feedback"])]
+        got = [i["number"] for i in triage.skipped(issues, cfg, since)]
+        self.assertEqual(got, [2, 1])
+
     def test_split_batch(self):
         issues = [item(n) for n in range(12)]
         batch, waiting = triage.split_batch(issues, 10)
