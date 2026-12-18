@@ -1544,3 +1544,50 @@ class BumpConflictTest(unittest.TestCase):
 
     def test_no_open_milestone_has_empty_list(self):
         self.assertEqual(self._snap([], milestones=[])["bump_conflicts"], [])
+
+
+class PlanPathFormsTest(unittest.TestCase):
+    """Globs, anchors, task-created files, short paths and spike refs in a plan (#346)."""
+
+    def _snap(self, plan, tracked="lib/keep.py\n", extra=None):
+        item = issue(7, "ready", "deliverable")
+        item["body"] += "## Plan\nWritten against: " + "c" * 40 + "\n\n" + plan + "\n"
+        data = {"git ls-tree": tracked, "git rev-list": "0\n"}
+        data.update(extra or {})
+        runner = FakeRunner(replies([item], extra=data))
+        return sprint.snapshot(cfg(), runner), runner
+
+    def _missing(self, result):
+        return result["progress"]["7"]["stale"]["missing_paths"]
+
+    def test_glob_matching_a_file_is_present(self):
+        result, _ = self._snap("- [ ] **1. A**\n  - Files: `lib/*.py`, `src/*/gen*.rs`, `src/*.rs`",
+                               tracked="lib/keep.py\nsrc/a/gen_x.rs\n")
+        self.assertEqual(self._missing(result), ["src/*.rs"])
+
+    def test_anchor_on_a_present_or_created_file_is_present(self):
+        result, _ = self._snap("- [ ] **1. A**\n  - Files: `docs/new.md` (new), `lib/keep.py#top`\n"
+                               "- [ ] **2. B**\n  - Uses: `docs/new.md#usage`, `docs/gone.md#x`")
+        self.assertEqual(self._missing(result), ["docs/gone.md"])
+
+    def test_short_path_with_one_match_is_present(self):
+        result, _ = self._snap("- [ ] **1. A**\n  - Files: `detect/tests.rs`, `src/x.rs`, `gone/y.rs`",
+                               tracked="crates/t/src/ocr/detect/tests.rs\na/src/x.rs\nb/src/x.rs\n")
+        stale = result["progress"]["7"]["stale"]
+        self.assertEqual(stale["missing_paths"], ["gone/y.rs", "src/x.rs"])
+        self.assertEqual(stale["ambiguous_paths"], {"src/x.rs": ["a/src/x.rs", "b/src/x.rs"]})
+
+    def test_spike_ref_path_is_checked_on_the_ref(self):
+        result, runner = self._snap(
+            "- [ ] **1. A**\n  - Uses: `refs/spikes/304:spike/policy.py`, "
+            "`refs/spikes/304:spike/gone.py`",
+            tracked="lib/keep.py\nspike/gone.py\n",
+            extra={"git ls-tree -r --name-only FETCH_HEAD": "spike/policy.py\n"})
+        self.assertEqual(self._missing(result), ["refs/spikes/304:spike/gone.py"])
+        self.assertIn("git fetch --quiet origin refs/spikes/304", runner.lines())
+
+    def test_really_missing_paths_are_still_held(self):
+        result, _ = self._snap("- [ ] **1. A**\n  - Files: `lib/gone.py`, `src/*.rs`",
+                               tracked="lib/keep.py\n")
+        self.assertEqual(result["held"],
+                         [{"number": 7, "reason": "plan names 2 missing paths; re-refine"}])
