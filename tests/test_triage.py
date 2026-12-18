@@ -535,6 +535,17 @@ class SelectionTests(unittest.TestCase):
         got = [i["number"] for i in triage.pending(issues, cfg, since)]
         self.assertEqual(got, [3, 9, 14])
 
+    def test_skipped_lists_older_untriaged(self):
+        cfg = make_cfg()
+        since = NOW - timedelta(days=2)
+        issues = [item(1, {"days": 3}), item(2, {"days": 5}), item(3, {"hours": 1}),
+                  item(4, {"days": 3}, state="CLOSED"),
+                  item(5, {"days": 3}, labels=["status:in-dev"]),
+                  item(6, {"days": 3}, labels=["closed:spam"]),
+                  item(7, {"days": 3}, labels=["awaiting-feedback"])]
+        got = [i["number"] for i in triage.skipped(issues, cfg, since)]
+        self.assertEqual(got, [2, 1])
+
     def test_split_batch(self):
         issues = [item(n) for n in range(12)]
         batch, waiting = triage.split_batch(issues, 10)
@@ -724,6 +735,21 @@ class QueueCommandTests(unittest.TestCase):
             _, text = self.drive([issue], home)
             self.assertFalse(json.loads(text)["first_run"])
             self.assertEqual(json.loads(text)["reproduce"], [])
+
+    def test_first_run_reports_older_untriaged_issues(self):
+        def issue(number, labels=()):
+            return {"number": number, "state": "OPEN", "comments": [],
+                    "labels": [{"name": name} for name in labels],
+                    "author": {"login": "x"}, "createdAt": "2020-01-01T00:00:00Z"}
+        issues = [issue(1), issue(2, ["status:in-dev"]), issue(3, ["awaiting-feedback"])]
+        with tempfile.TemporaryDirectory() as home:
+            _, text = self.drive(issues, home)
+            data = json.loads(text)
+            self.assertTrue(data["first_run"])
+            self.assertEqual(data["batch"], [])
+            self.assertEqual(data["skipped"], [1])
+            _, text = self.drive(issues, home)
+            self.assertEqual(json.loads(text)["skipped"], [])
 
     def test_later_run_caps_batch(self):
         old = datetime.now(timezone.utc) - timedelta(days=3)
