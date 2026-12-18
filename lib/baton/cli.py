@@ -898,6 +898,20 @@ def _identity_rotate(opts):
     return 0 if ok else 1
 
 
+def _push_origin_problem(url, repo):
+    """Why the tier-0 push origin is not `repo` (owner/repo), or None. A GitHub URL is checked as before."""
+    if identity.github_repo(url) is not None:
+        return identity.origin_problem(url, repo)
+    try:
+        found = forge.resolve(url, config.load(os.getcwd()))
+    except (identity.ForgeError, config.ConfigError, OSError):
+        return identity.origin_problem(url, repo)
+    name = f"{found['owner']}/{found['repo']}"
+    if name.lower() != repo.lower():
+        return f"origin is {name}, not {repo}"
+    return None
+
+
 @cliargs.command("push")
 def cmd_push(opts):
     info = forge.for_repo().repo_view("nameWithOwner,defaultBranchRef")
@@ -909,7 +923,7 @@ def cmd_push(opts):
     if identity.pushes_to_origin():
         try:
             url = run.run(["git", "remote", "get-url", "--push", "origin"], cwd=os.getcwd()).strip()
-            problem = identity.origin_problem(url, info["nameWithOwner"])
+            problem = _push_origin_problem(url, info["nameWithOwner"])
         except run.RunError:
             problem = "no origin remote"
         if problem:
