@@ -39,81 +39,98 @@ def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _check_field(name, value):
+def _field_problems(name, value, repo=None):
     if not isinstance(value, str) or not value.strip():
-        raise TriageError(f"summary.{name} must be a non-empty string")
+        return [f"summary.{name} must be a non-empty string"]
+    problems = []
     if "\n" in value or "\r" in value:
-        raise TriageError(f"summary.{name} must be a single line")
+        problems.append(f"summary.{name} must be a single line")
     if len(value) > FIELD_MAX[name]:
-        raise TriageError(f"summary.{name} is over {FIELD_MAX[name]} characters")
+        problems.append(f"summary.{name} is over {FIELD_MAX[name]} characters")
     if "`" in value:
-        raise TriageError(f"summary.{name} holds a backtick or code fence")
+        problems.append(f"summary.{name} holds a backtick or code fence")
     for bad in ("://", "www.", "]("):
         if bad in value:
-            raise TriageError(f"summary.{name} holds a link ({bad!r})")
+            problems.append(f"summary.{name} holds a link ({bad!r})")
     stripped = value.strip()
     if stripped.startswith("$") or stripped.startswith("#!"):
-        raise TriageError(f"summary.{name} starts like a command line")
-    if stripped.split()[0].lower() in SHELL_WORDS:
-        raise TriageError(f"summary.{name} starts with a shell command")
+        problems.append(f"summary.{name} starts like a command line")
+    first = stripped.split()[0].lower()
+    if first in SHELL_WORDS and first != (repo or "").lower():
+        problems.append(f"summary.{name} starts with a shell command")
+    return problems
 
 
-def _check_summary(summary, category):
-    if not isinstance(summary, dict) or set(summary) != set(SUMMARY_KEYS):
-        raise TriageError(f"summary must have exactly the keys {list(SUMMARY_KEYS)}")
+def _summary_problems(summary, category, repo=None):
+    if not isinstance(summary, dict):
+        return [f"summary must have exactly the keys {list(SUMMARY_KEYS)}"]
+    problems = []
+    if set(summary) != set(SUMMARY_KEYS):
+        problems.append(f"summary must have exactly the keys {list(SUMMARY_KEYS)}")
     for name in SUMMARY_KEYS:
-        _check_field(name, summary[name])
-    if summary["type"] != category:
-        raise TriageError("summary.type must equal category")
+        if name in summary:
+            problems.extend(_field_problems(name, summary[name], repo))
+    if "type" in summary and summary["type"] != category:
+        problems.append("summary.type must equal category")
+    return problems
 
 
-def parse_decision(text):
+def parse_decision(text, repo=None):
     try:
         data = json.loads(text)
     except ValueError as exc:
         raise TriageError(f"the decision is not valid JSON: {exc}")
     if not isinstance(data, dict):
         raise TriageError("the decision must be a JSON object")
+    problems = []
     for key in data:
         if key not in KEYS:
-            raise TriageError(f"unknown key {key!r}")
+            problems.append(f"unknown key {key!r}")
     decision = {key: data.get(key) for key in KEYS}
     category = decision["category"]
-    if category not in CATEGORIES:
-        raise TriageError(f"category must be one of {list(CATEGORIES)}")
+    valid_category = isinstance(category, str) and category in CATEGORIES
+    if not valid_category:
+        problems.append(f"category must be one of {list(CATEGORIES)}")
     for key in ("duplicate_of", "priority", "severity"):
         value = decision[key]
         if value is not None and not _is_int(value):
-            raise TriageError(f"{key} must be an integer")
+            problems.append(f"{key} must be an integer")
     for key in ("priority", "severity"):
         value = decision[key]
-        if value is not None and not 1 <= value <= 4:
-            raise TriageError(f"{key} must be 1 to 4")
-    if category == "duplicate" and decision["duplicate_of"] is None:
-        raise TriageError("duplicate_of is required for a duplicate")
-    if category != "duplicate" and decision["duplicate_of"] is not None:
-        raise TriageError("duplicate_of applies to a duplicate only")
-    if decision["severity"] is not None and category != "bug":
-        raise TriageError("severity applies to bugs only")
-    if decision["priority"] is not None and category not in REAL:
-        raise TriageError("priority applies to feature, bug, maintenance and spike only")
+        if _is_int(value) and not 1 <= value <= 4:
+            problems.append(f"{key} must be 1 to 4")
     comment = decision["comment"]
-    if category in ("support", "unclear"):
-        if not isinstance(comment, str) or not comment.strip():
-            raise TriageError(f"comment is required for {category}")
-    elif comment is not None and category != "unsure":
-        raise TriageError(f"comment is not used for {category}")
     if comment is not None:
         if not isinstance(comment, str):
-            raise TriageError("comment must be a string")
-        if len(comment) > COMMENT_MAX:
-            raise TriageError(f"comment is over {COMMENT_MAX} characters")
-    if category in REAL:
-        if decision["summary"] is None:
-            raise TriageError(f"summary is required for {category}")
-        _check_summary(decision["summary"], category)
-    elif decision["summary"] is not None:
-        raise TriageError(f"summary is not used for {category}")
+            problems.append("comment must be a string")
+        elif len(comment) > COMMENT_MAX:
+            problems.append(f"comment is over {COMMENT_MAX} characters")
+    if valid_category:
+        if category == "duplicate" and decision["duplicate_of"] is None:
+            problems.append("duplicate_of is required for a duplicate")
+        if category != "duplicate" and decision["duplicate_of"] is not None:
+            problems.append("duplicate_of applies to a duplicate only")
+        if decision["severity"] is not None and category != "bug":
+            problems.append("severity applies to bugs only")
+        if decision["priority"] is not None and category not in REAL:
+            problems.append("priority applies to feature, bug, maintenance and spike only")
+        if category in ("support", "unclear"):
+            if not isinstance(comment, str) or not comment.strip():
+                problems.append(f"comment is required for {category}")
+        elif comment is not None and category != "unsure":
+            problems.append(f"comment is not used for {category}")
+        if category in REAL:
+            if decision["summary"] is None:
+                problems.append(f"summary is required for {category}")
+            else:
+                problems.extend(_summary_problems(decision["summary"], category, repo))
+        elif decision["summary"] is not None:
+            problems.append(f"summary is not used for {category}")
+    if len(problems) == 1:
+        raise TriageError(problems[0])
+    if problems:
+        raise TriageError(f"the decision has {len(problems)} problems: "
+                          + "; ".join(problems))
     return decision
 
 

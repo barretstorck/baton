@@ -37,16 +37,21 @@ call. For a duplicate candidate, read the title and body only.
 5. Write the decision as JSON to `<tmp>/baton-triager-<N>/triage-<N>.json`, where `<tmp>` is the temporary directory you were given (the session scratchpad when Claude Code names one, else `$TMPDIR`, else `/tmp`). Leave out fields
    that do not apply:
    - `category`: as above.
-   - `duplicate_of`: the original issue number, for `duplicate` only.
-   - `priority`: for feature, bug, maintenance or spike.
-   - `severity`: for bug only.
+   - `duplicate_of`: the original issue number, for `duplicate` only, as a JSON integer.
+   - `priority`: for feature, bug, maintenance or spike. A JSON integer from 1 to 4, not a string
+     such as `"2"`.
+   - `severity`: for bug only. A JSON integer from 1 to 4.
    - `comment`: for `support` and `unclear` (required there): plain text a reporter can read, no
-     commands, no links outside the repository.
+     commands, no links outside the repository, at most 2000 characters.
    - `summary`: for feature, bug, maintenance or spike (required there): an object with exactly the
      keys `symptom`, `expected`, `actual`, `area`, `version`, `type`; `type` equals the category;
-     each value is one short line.
+     each value is one non-empty line with no backtick, no link (`://`, `www.`, `](`), and not
+     starting with `$` or `#!`. Limits in characters: `symptom` 300, `expected` 300, `actual` 300,
+     `area` 80, `version` 40, `type` 40. The first word may not be `curl`, `wget`, `sudo`, `rm`,
+     `sh`, `bash`, `git`, `gh`, `baton`, `pip`, `npm`, `python` or `python3`, unless it is the
+     repository's own name (so `baton triage apply` is fine in the baton repository).
 6. Run `baton triage apply <N> <file>`. If it refuses, fix the decision once from the message; if
-   it refuses again, use category `unsure`. Then remove only your folder: `rm -rf <tmp>/baton-triager-<N>`. It refuses a label outside the known set; a missing,
+   it refuses again, use category `unsure`. A refusal lists every format problem at once, so one fix should clear them all. Then remove only your folder: `rm -rf <tmp>/baton-triager-<N>`. It refuses a label outside the known set; a missing,
    same or unknown `duplicate_of`; a severity on a non-bug; `spike` for an issue without `type:spike`, or feature, bug or
    maintenance for one with it; a comment that fails the privacy scan
    or links outside the repository and its docs; and a summary with code blocks, commands, links
